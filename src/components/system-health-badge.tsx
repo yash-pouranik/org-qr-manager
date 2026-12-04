@@ -29,7 +29,8 @@ export function SystemHealthBadge() {
     )
   }
 
-  const isHealthy = !isError && data?.status === 'ok'
+  const isHealthy =
+    !isError && (data?.status === 'ok' || data?.status === 'healthy')
 
   return (
     <Badge
