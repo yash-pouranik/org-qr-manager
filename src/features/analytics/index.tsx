@@ -29,6 +29,8 @@ import {
 import { departmentService } from '@/services/department-service'
 import { Department } from '@/types/department'
 import { useAuthUser } from '@/context/auth-context'
+import { useDepartmentScope } from '@/stores/department-scope'
+import { SystemHealthBadge } from '@/components/system-health-badge'
 import {
   BarChart3,
   TrendingUp,
@@ -81,22 +83,26 @@ const DEVICE_COLORS: Record<string, string> = {
 
 export function AnalyticsPage() {
   const { isSuperAdmin, assignedDepartmentId, assignedDepartmentName } = useAuthUser()
+  const { selectedDepartmentId: globalScopeDeptId } = useDepartmentScope()
   const [timeRange, setTimeRange] = useState<TimeRangeKey>('30d')
   const [selectedDept, setSelectedDept] = useState<string>(
-    !isSuperAdmin && assignedDepartmentId ? assignedDepartmentId : 'all'
+    !isSuperAdmin && assignedDepartmentId ? assignedDepartmentId : (globalScopeDeptId || 'all')
   )
   const [departments, setDepartments] = useState<Department[]>([])
   const [data, setData] = useState<AnalyticsSummary | null>(null)
+  const [aggregatedCount, setAggregatedCount] = useState<number | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [isRefreshing, setIsRefreshing] = useState(false)
   const [isSimulating, setIsSimulating] = useState(false)
 
-  // Enforce department scope for non-super admins
+  // Enforce department scope for non-super admins or sync with TeamSwitcher
   useEffect(() => {
     if (!isSuperAdmin && assignedDepartmentId) {
       setSelectedDept(assignedDepartmentId)
+    } else if (isSuperAdmin) {
+      setSelectedDept(globalScopeDeptId || 'all')
     }
-  }, [isSuperAdmin, assignedDepartmentId])
+  }, [isSuperAdmin, assignedDepartmentId, globalScopeDeptId])
 
   // Fetch departments for filter dropdown
   useEffect(() => {
@@ -112,11 +118,27 @@ export function AnalyticsPage() {
     else setIsLoading(true)
 
     try {
-      const result = await analyticsService.getSummary({
-        departmentId: selectedDept === 'all' ? undefined : selectedDept,
-        timeRange,
-      })
+      const [result, aggRes] = await Promise.all([
+        analyticsService.getSummary({
+          departmentId: selectedDept === 'all' ? undefined : selectedDept,
+          timeRange,
+        }),
+        analyticsService
+          .executePipeline([
+            {
+              $group: {
+                _id: 'all',
+                count: { $sum: 1 },
+              },
+            },
+          ])
+          .catch(() => null),
+      ])
       setData(result)
+      if (aggRes && Array.isArray(aggRes)) {
+        const total = aggRes.reduce((sum: number, row: any) => sum + Number(row.count || 0), 0)
+        setAggregatedCount(total)
+      }
     } catch (err) {
       console.error('Error loading analytics:', err)
     } finally {
@@ -152,6 +174,7 @@ export function AnalyticsPage() {
           <span className='text-foreground font-semibold'>Scan Analytics & Traffic</span>
         </div>
         <div className='ms-auto flex items-center space-x-2'>
+          <SystemHealthBadge />
           <Search />
           <ThemeSwitch />
           <ProfileDropdown />
@@ -167,6 +190,11 @@ export function AnalyticsPage() {
             </h1>
             <p className='text-sm text-muted-foreground'>
               Real-time HTTP 302 redirects, device signatures, and privacy-hashed unique visitors.
+              {aggregatedCount !== null && (
+                <span className='ms-2 inline-flex items-center rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] text-foreground'>
+                  DB Aggregated Events: {aggregatedCount.toLocaleString()}
+                </span>
+              )}
             </p>
           </div>
 

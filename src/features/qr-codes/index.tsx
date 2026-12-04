@@ -47,6 +47,7 @@ import { toast } from 'sonner'
 import { QrCodeItem, qrService } from '@/services/qr-service'
 import { departmentService } from '@/services/department-service'
 import { useAuthUser } from '@/context/auth-context'
+import { useDepartmentScope } from '@/stores/department-scope'
 import { QrEditDestinationDialog } from './components/qr-edit-destination-dialog'
 import { QrTrashDialog } from './components/qr-trash-dialog'
 import { QrViewDialog } from './components/qr-view-dialog'
@@ -65,17 +66,20 @@ export function QrCodesPage() {
   } = useAuthUser()
 
   const [searchQuery, setSearchQuery] = useState('')
+  const { selectedDepartmentId: globalScopeDeptId } = useDepartmentScope()
   const [selectedDepartment, setSelectedDepartment] = useState(
-    isSuperAdmin ? 'all' : assignedDepartmentId || 'all'
+    isSuperAdmin ? globalScopeDeptId || 'all' : assignedDepartmentId || 'all'
   )
   const [activeTab, setActiveTab] = useState<'all' | 'dynamic' | 'static' | 'trash'>('all')
 
-  // Keep department synced if assignedDepartmentId updates
+  // Keep department synced if assignedDepartmentId or global TeamSwitcher scope updates
   useEffect(() => {
     if (!isSuperAdmin && assignedDepartmentId) {
       setSelectedDepartment(assignedDepartmentId)
+    } else if (isSuperAdmin) {
+      setSelectedDepartment(globalScopeDeptId || 'all')
     }
-  }, [isSuperAdmin, assignedDepartmentId])
+  }, [isSuperAdmin, assignedDepartmentId, globalScopeDeptId])
 
   // Dialog states
   const [viewDialogOpen, setViewDialogOpen] = useState(false)

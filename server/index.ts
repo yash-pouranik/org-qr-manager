@@ -1409,27 +1409,61 @@ app.delete('/api/admin/qr-codes/:id', async (req, res) => {
 /**
  * Public Smart Donation Campaign Details
  */
-app.get('/api/public/donation/:slug', (req, res) => {
+app.get('/api/public/donation/:slug', async (req, res) => {
   const { slug } = req.params;
-  const qr = inMemoryQrCodes.find(
-    (q) => q.short_code === slug && !q.isDeleted && q.status === 'active'
-  );
+  let qr: any = null;
+
+  if (URBACKEND_SECRET_KEY && URBACKEND_SECRET_KEY.startsWith('sk_live_')) {
+    try {
+      const liveQrs = await serverUrClient.db.getAll('qr_codes');
+      if (Array.isArray(liveQrs)) {
+        qr = liveQrs.find(
+          (q: any) =>
+            q.short_code === slug &&
+            !q.isDeleted &&
+            q.status === 'active'
+        );
+      }
+    } catch (err: any) {
+      console.error('Error fetching donation campaign from urBackend:', err?.message || err);
+    }
+  }
+
+  if (!qr) {
+    qr = inMemoryQrCodes.find(
+      (q) => q.short_code === slug && !q.isDeleted && q.status === 'active'
+    );
+  }
 
   if (!qr) {
     return res.status(404).json({ success: false, error: 'Seva donation campaign not found' });
   }
 
+  const rawConfig = qr.donation_config;
+  const parsedAmounts = Array.isArray(rawConfig?.defaultAmounts)
+    ? rawConfig.defaultAmounts.map(Number)
+    : typeof rawConfig?.defaultAmounts === 'string'
+      ? rawConfig.defaultAmounts.split(',').map((n: string) => Number(n.trim())).filter(Boolean)
+      : [101, 251, 501, 1100, 5001];
+
   res.json({
     success: true,
     data: {
       name: qr.name,
-      departmentName: qr.department_name,
-      donationConfig: qr.donation_config || {
-        payeeVpa: 'temple.seva@okhdfcbank',
-        payeeName: 'Temple Management Trust',
-        defaultAmounts: [101, 251, 501, 1100, 5001],
-        sevaNote: qr.name,
-      },
+      departmentName: qr.department_name || 'Organization Administration',
+      donationConfig: rawConfig
+        ? {
+            payeeVpa: rawConfig.payeeVpa || 'temple.seva@okhdfcbank',
+            payeeName: rawConfig.payeeName || 'Temple Management Trust',
+            defaultAmounts: parsedAmounts.length > 0 ? parsedAmounts : [101, 251, 501, 1100, 5001],
+            sevaNote: rawConfig.sevaNote || qr.name,
+          }
+        : {
+            payeeVpa: 'temple.seva@okhdfcbank',
+            payeeName: 'Temple Management Trust',
+            defaultAmounts: [101, 251, 501, 1100, 5001],
+            sevaNote: qr.name,
+          },
     },
   });
 });

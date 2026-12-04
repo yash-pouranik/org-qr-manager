@@ -232,6 +232,18 @@ export function QrGeneratorPage() {
 
     try {
       setIsSaving(true)
+      const cleanShortCode = shortCode.trim().toLowerCase()
+      const appOrigin =
+        typeof window !== 'undefined' && window.location.hostname !== 'localhost'
+          ? 'https://tools.gitaforlife.net'
+          : typeof window !== 'undefined'
+            ? window.location.origin
+            : 'https://tools.gitaforlife.net'
+      const finalDestinationUrl =
+        category === 'dynamic' && contentType === 'upi'
+          ? `${appOrigin}/pay/${cleanShortCode}`
+          : serializedData
+
       await qrService.create({
         name: qrName.trim(),
         category,
@@ -241,9 +253,9 @@ export function QrGeneratorPage() {
               ? 'dynamic_donation'
               : 'dynamic_url'
             : `static_${contentType}`,
-        destinationUrl: serializedData,
+        destinationUrl: finalDestinationUrl,
         departmentId: finalDepartmentId,
-        shortCode: category === 'dynamic' ? shortCode.trim().toLowerCase() : undefined,
+        shortCode: category === 'dynamic' ? cleanShortCode : undefined,
         styleOptions,
         donationConfig:
           contentType === 'upi'
@@ -431,7 +443,7 @@ export function QrGeneratorPage() {
                 </TabsTrigger>
                 <TabsTrigger value='frame' className='gap-1.5 text-xs'>
                   <ImageIcon className='size-3.5' />
-                  <span>3. Logo & Banner</span>
+                  <span>3. Frame & Banner</span>
                 </TabsTrigger>
               </TabsList>
 
@@ -524,15 +536,15 @@ export function QrGeneratorPage() {
                 </Card>
               </TabsContent>
 
-              {/* TAB 3: Logo, Emblem & CTA Frame */}
+              {/* TAB 3: Branded CTA Frame */}
               <TabsContent value='frame' className='pt-3'>
                 <Card className='border-border/60 shadow-xs'>
                   <CardHeader className='pb-3'>
                     <CardTitle className='text-sm font-semibold'>
-                      Emblem Branding & Call-to-Action Banner
+                      Call-to-Action Banner & Frame
                     </CardTitle>
                     <CardDescription className='text-xs'>
-                      Embed center emblems and add a high-visibility CTA ribbon for visitors.
+                      Add a high-visibility CTA ribbon and custom frame styling for visitors.
                     </CardDescription>
                   </CardHeader>
                   <CardContent>

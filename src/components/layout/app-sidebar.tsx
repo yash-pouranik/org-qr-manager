@@ -24,11 +24,8 @@ export function AppSidebar() {
         if (item.url === '/departments' && !canManageDepartments) {
           return false
         }
-        // Only Super Admin & Department Admin can access User Management and Audit Logs
+        // Only Super Admin & Department Admin can access User Management
         if (item.url === '/users' && !canManageUsers) {
-          return false
-        }
-        if (item.url === '/audit-logs' && !canManageUsers) {
           return false
         }
         // Members have read-only access (no QR creator)
@@ -50,7 +47,7 @@ export function AppSidebar() {
   return (
     <Sidebar collapsible={collapsible} variant={variant}>
       <SidebarHeader>
-        <TeamSwitcher teams={sidebarData.teams} />
+        <TeamSwitcher />
       </SidebarHeader>
       <SidebarContent>
         {filteredNavGroups.map((props) => (

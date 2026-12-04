@@ -29,6 +29,8 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { qrService } from '@/services/qr-service'
 import { departmentService } from '@/services/department-service'
 import { useAuthUser } from '@/context/auth-context'
+import { useDepartmentScope } from '@/stores/department-scope'
+import { SystemHealthBadge } from '@/components/system-health-badge'
 
 export function Dashboard() {
   const {
@@ -39,6 +41,7 @@ export function Dashboard() {
     assignedDepartmentId,
     assignedDepartmentName,
   } = useAuthUser()
+  const { selectedDepartmentId: scopeDeptId } = useDepartmentScope()
 
   const { data: rawQrs = [], isLoading: loadingQrs } = useQuery({
     queryKey: ['qr-codes', 'active'],
@@ -50,9 +53,17 @@ export function Dashboard() {
     queryFn: () => departmentService.getAll(),
   })
 
-  // Scope QR codes to department for non-super admins
+  // Scope QR codes to department for non-super admins or selected TeamSwitcher department
   const qrs = useMemo(() => {
-    if (isSuperAdmin) return rawQrs
+    if (isSuperAdmin) {
+      if (scopeDeptId && scopeDeptId !== 'all') {
+        const dept = rawDepartments.find((d) => d.id === scopeDeptId)
+        return rawQrs.filter(
+          (q) => q.departmentId === scopeDeptId || (dept && q.departmentName === dept.name)
+        )
+      }
+      return rawQrs
+    }
     if (assignedDepartmentId) {
       return rawQrs.filter(
         (q) =>
@@ -61,17 +72,22 @@ export function Dashboard() {
       )
     }
     return rawQrs
-  }, [rawQrs, isSuperAdmin, assignedDepartmentId, assignedDepartmentName])
+  }, [rawQrs, rawDepartments, isSuperAdmin, scopeDeptId, assignedDepartmentId, assignedDepartmentName])
 
   const departments = useMemo(() => {
-    if (isSuperAdmin) return rawDepartments
+    if (isSuperAdmin) {
+      if (scopeDeptId && scopeDeptId !== 'all') {
+        return rawDepartments.filter((d) => d.id === scopeDeptId)
+      }
+      return rawDepartments
+    }
     if (assignedDepartmentId) {
       return rawDepartments.filter(
         (d) => d.id === assignedDepartmentId || d.name === assignedDepartmentName
       )
     }
     return rawDepartments
-  }, [rawDepartments, isSuperAdmin, assignedDepartmentId, assignedDepartmentName])
+  }, [rawDepartments, isSuperAdmin, scopeDeptId, assignedDepartmentId, assignedDepartmentName])
 
   // Live metrics calculation
   const totalScans = useMemo(
@@ -108,6 +124,7 @@ export function Dashboard() {
           <span className='font-semibold text-foreground'>Overview</span>
         </div>
         <div className='ms-auto flex items-center space-x-2'>
+          <SystemHealthBadge />
           <Search />
           <ThemeSwitch />
           <ProfileDropdown />

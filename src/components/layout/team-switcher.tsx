@@ -1,5 +1,5 @@
-import * as React from 'react'
-import { ChevronsUpDown, ShieldCheck, Building2 } from 'lucide-react'
+import { ChevronsUpDown, ShieldCheck, Building2, Building } from 'lucide-react'
+import { useQuery } from '@tanstack/react-query'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -15,27 +15,42 @@ import {
   useSidebar,
 } from '@/components/ui/sidebar'
 import { useAuthUser } from '@/context/auth-context'
+import { departmentService } from '@/services/department-service'
+import { qrService } from '@/services/qr-service'
+import { useDepartmentScope } from '@/stores/department-scope'
 
-type TeamSwitcherProps = {
-  teams: {
-    name: string
-    logo: React.ElementType
-    plan: string
-  }[]
-}
-
-export function TeamSwitcher({ teams }: TeamSwitcherProps) {
+export function TeamSwitcher() {
   const { isMobile } = useSidebar()
   const { isSuperAdmin, assignedDepartmentName, role } = useAuthUser()
-  const [activeTeam, setActiveTeam] = React.useState(teams[0])
+  const { selectedDepartmentId, setSelectedDepartmentId } = useDepartmentScope()
 
-  // If user is scoped to a specific department, show their assigned department
+  const { data: departments = [] } = useQuery({
+    queryKey: ['departments'],
+    queryFn: () => departmentService.getAll(),
+    enabled: isSuperAdmin,
+  })
+
+  const { data: qrs = [] } = useQuery({
+    queryKey: ['qr-codes', 'active'],
+    queryFn: () => qrService.getAll({ trash: false }),
+    enabled: isSuperAdmin,
+  })
+
+  const activeDepartment = departments.find((d) => d.id === selectedDepartmentId)
+
   const displayName = isSuperAdmin
-    ? activeTeam.name
+    ? activeDepartment
+      ? activeDepartment.name
+      : 'All Departments'
     : assignedDepartmentName || 'Department Workspace'
 
+  const getDeptQrCount = (deptId: string, deptName: string) =>
+    qrs.filter((q) => q.departmentId === deptId || q.departmentName === deptName).length
+
   const displayPlan = isSuperAdmin
-    ? activeTeam.plan
+    ? activeDepartment
+      ? `${getDeptQrCount(activeDepartment.id, activeDepartment.name)} QR Codes`
+      : `${qrs.length} Total QR Codes`
     : `${role.toUpperCase().replace('_', ' ')} Scope`
 
   return (
@@ -49,8 +64,8 @@ export function TeamSwitcher({ teams }: TeamSwitcherProps) {
               disabled={!isSuperAdmin}
             >
               <div className='flex aspect-square size-8 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-sm'>
-                {isSuperAdmin ? (
-                  <activeTeam.logo className='size-4' />
+                {isSuperAdmin && !activeDepartment ? (
+                  <Building className='size-4' />
                 ) : (
                   <Building2 className='size-4' />
                 )}
@@ -70,7 +85,7 @@ export function TeamSwitcher({ teams }: TeamSwitcherProps) {
           </DropdownMenuTrigger>
           {isSuperAdmin && (
             <DropdownMenuContent
-              className='w-(--radix-dropdown-menu-trigger-width) min-w-56 rounded-lg'
+              className='w-(--radix-dropdown-menu-trigger-width) min-w-60 rounded-lg'
               align='start'
               side={isMobile ? 'bottom' : 'right'}
               sideOffset={4}
@@ -78,27 +93,36 @@ export function TeamSwitcher({ teams }: TeamSwitcherProps) {
               <DropdownMenuLabel className='text-xs text-muted-foreground'>
                 Select Department Scope
               </DropdownMenuLabel>
-              {teams.map((team) => (
+              <DropdownMenuItem
+                onClick={() => setSelectedDepartmentId('all')}
+                className='gap-2 p-2 cursor-pointer'
+              >
+                <div className='flex size-6 items-center justify-center rounded-sm border border-border bg-background'>
+                  <Building className='size-3.5 shrink-0 text-primary' />
+                </div>
+                <div className='flex flex-1 items-center justify-between'>
+                  <span className='text-sm font-medium'>All Departments</span>
+                  <span className='text-[11px] text-muted-foreground'>{qrs.length} QRs</span>
+                </div>
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              {departments.map((dept) => (
                 <DropdownMenuItem
-                  key={team.name}
-                  onClick={() => setActiveTeam(team)}
+                  key={dept.id}
+                  onClick={() => setSelectedDepartmentId(dept.id)}
                   className='gap-2 p-2 cursor-pointer'
                 >
                   <div className='flex size-6 items-center justify-center rounded-sm border border-border bg-background'>
-                    <team.logo className='size-3.5 shrink-0 text-primary' />
+                    <Building2 className='size-3.5 shrink-0 text-primary' />
                   </div>
-                  <span className='text-sm font-medium'>{team.name}</span>
+                  <div className='flex flex-1 items-center justify-between gap-2'>
+                    <span className='text-sm font-medium truncate'>{dept.name}</span>
+                    <span className='text-[11px] text-muted-foreground shrink-0'>
+                      {getDeptQrCount(dept.id, dept.name)} QRs
+                    </span>
+                  </div>
                 </DropdownMenuItem>
               ))}
-              <DropdownMenuSeparator />
-              <DropdownMenuItem
-                onClick={() => setActiveTeam(teams[0])}
-                className='gap-2 p-2 cursor-pointer'
-              >
-                <div className='font-medium text-xs text-muted-foreground'>
-                  Reset to All Departments
-                </div>
-              </DropdownMenuItem>
             </DropdownMenuContent>
           )}
         </DropdownMenu>

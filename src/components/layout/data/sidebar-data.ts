@@ -5,7 +5,6 @@ import {
   Building2,
   Users,
   BarChart3,
-  History,
   Settings,
   ShieldCheck,
   Building,
@@ -91,17 +90,12 @@ export const sidebarData: SidebarData = {
       ],
     },
     {
-      title: 'Analytics & Audit',
+      title: 'Analytics',
       items: [
         {
           title: 'Scan Analytics',
           url: '/analytics',
           icon: BarChart3,
-        },
-        {
-          title: 'Audit Logs',
-          url: '/audit-logs',
-          icon: History,
         },
       ],
     },
