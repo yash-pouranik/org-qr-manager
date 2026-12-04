@@ -94,7 +94,7 @@ export function CreateAssessmentPage() {
         slug: slug.trim().toLowerCase(),
         departmentId,
         departmentName: dept?.name || 'General',
-        createdBy: user?.email || 'admin',
+        createdBy: user?._id || user?.auth_id || user?.email || 'admin',
         settings: {
           start_at: new Date(startAt).toISOString(),
           end_at: new Date(endAt).toISOString(),

@@ -27,6 +27,10 @@ function safeId(doc: any): string {
   return String(doc?._id || doc?.id || '')
 }
 
+function isObjectId(val?: string | null): boolean {
+  return /^[0-9a-fA-F]{24}$/.test(String(val || '').trim())
+}
+
 function shuffleArray<T>(arr: T[]): T[] {
   const copy = [...arr]
   for (let i = copy.length - 1; i > 0; i--) {
@@ -209,13 +213,62 @@ export function registerAssessmentRoutes({
       const nowIso = new Date().toISOString()
       const defaultEnd = new Date(Date.now() + 7 * 86400 * 1000).toISOString()
 
+      // Resolve valid MongoDB ObjectId for department_id Ref
+      let resolvedDeptId = String(departmentId)
+      let resolvedDeptName = String(departmentName)
+      if (hasSecretKey()) {
+        try {
+          const liveDepts = await dbGetAll('departments')
+          const matchedDept = liveDepts.find(
+            (d: any) =>
+              safeId(d) === resolvedDeptId ||
+              d.slug === resolvedDeptId ||
+              d.name === resolvedDeptId
+          )
+          if (matchedDept && isObjectId(safeId(matchedDept))) {
+            resolvedDeptId = safeId(matchedDept)
+            resolvedDeptName = matchedDept.name || resolvedDeptName
+          } else if (liveDepts.length > 0 && isObjectId(safeId(liveDepts[0]))) {
+            resolvedDeptId = safeId(liveDepts[0])
+            resolvedDeptName = liveDepts[0].name || resolvedDeptName
+          }
+        } catch (deptErr) {
+          console.error('Error resolving department ObjectId:', deptErr)
+        }
+      }
+
+      // Resolve valid MongoDB ObjectId for created_by (users Ref)
+      let resolvedCreatedBy = String(createdBy || '')
+      if (hasSecretKey() && !isObjectId(resolvedCreatedBy)) {
+        try {
+          const liveUsers = await dbGetAll('users')
+          const lookup = resolvedCreatedBy.trim().toLowerCase()
+          const matchedUser = liveUsers.find(
+            (u: any) =>
+              safeId(u) === resolvedCreatedBy ||
+              String(u.auth_id || '').toLowerCase() === lookup ||
+              String(u.email || '').toLowerCase() === lookup
+          )
+          if (matchedUser && isObjectId(safeId(matchedUser))) {
+            resolvedCreatedBy = safeId(matchedUser)
+          } else {
+            const firstValid = liveUsers.find((u: any) => isObjectId(safeId(u)))
+            if (firstValid) {
+              resolvedCreatedBy = safeId(firstValid)
+            }
+          }
+        } catch (userErr) {
+          console.error('Error resolving created_by user ObjectId:', userErr)
+        }
+      }
+
       const doc: Omit<AssessmentRecord, 'id'> = {
         title: String(title).trim(),
         description: String(description).trim(),
         slug: cleanSlug,
-        department_id: String(departmentId),
-        department_name: String(departmentName),
-        created_by: String(createdBy),
+        department_id: resolvedDeptId,
+        department_name: resolvedDeptName,
+        created_by: resolvedCreatedBy,
         status: 'draft',
         settings: {
           start_at: settings?.start_at || nowIso,
