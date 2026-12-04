@@ -72,7 +72,7 @@ export function AssessmentWorkspaceSection({ section }: AssessmentWorkspaceSecti
   const { data: questions = [] } = useQuery({
     queryKey: ['assessment-questions', selectedId],
     queryFn: () => assessmentService.getQuestions(selectedId),
-    enabled: Boolean(selectedId) && section === 'questions',
+    enabled: Boolean(selectedId) && (section === 'questions' || section === 'results'),
   })
 
   const { data: participants = [] } = useQuery({
@@ -218,6 +218,7 @@ export function AssessmentWorkspaceSection({ section }: AssessmentWorkspaceSecti
               <ResultsLeaderboardTab
                 assessmentId={selectedAssessment.id}
                 submissions={submissions}
+                questions={questions}
               />
             )}
           </>

@@ -194,6 +194,7 @@ export function ManageAssessmentPage() {
             <ResultsLeaderboardTab
               assessmentId={assessment.id}
               submissions={submissions}
+              questions={questions}
             />
           </TabsContent>
         </Tabs>

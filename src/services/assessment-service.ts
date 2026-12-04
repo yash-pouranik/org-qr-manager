@@ -58,6 +58,18 @@ export interface ParticipantItem {
   expires_at: string
 }
 
+export interface SubmissionAnswerItem {
+  question_id: string
+  question_type: QuestionType
+  selected_option_ids: string[]
+  text_answer: string
+  time_spent_seconds: number
+  timed_out: boolean
+  is_correct: boolean | null
+  points_awarded: number
+  max_points: number
+}
+
 export interface SubmissionItem {
   id: string
   assessment_id: string
@@ -67,6 +79,7 @@ export interface SubmissionItem {
     phone: string
     email: string
   }
+  raw_answers?: SubmissionAnswerItem[]
   auto_score: number
   max_score: number
   percentage: number
