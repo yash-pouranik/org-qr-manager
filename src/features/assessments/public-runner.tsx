@@ -529,7 +529,7 @@ export function PublicAssessmentRunner() {
                 <Button
                   type='submit'
                   size='lg'
-                  className='w-full gap-2 bg-gradient-to-r from-emerald-700 via-emerald-600 to-amber-500 hover:from-emerald-800 hover:to-amber-600 text-white font-semibold shadow-md cursor-pointer'
+                  className='w-full gap-2 bg-emerald-700 hover:bg-emerald-800 text-white font-semibold shadow-md cursor-pointer'
                   disabled={isVerifying}
                 >
                   <Play className='size-4 fill-current' />
@@ -639,7 +639,7 @@ export function PublicAssessmentRunner() {
                 onClick={() => submitCurrentAnswer(false)}
                 disabled={isSubmittingAnswer}
                 size='lg'
-                className='w-full gap-1.5 bg-gradient-to-r from-emerald-700 via-emerald-600 to-amber-500 hover:from-emerald-800 hover:to-amber-600 text-white font-semibold cursor-pointer'
+                className='w-full gap-1.5 bg-emerald-700 hover:bg-emerald-800 text-white font-semibold cursor-pointer'
               >
                 {isSubmittingAnswer
                   ? 'Saving...'

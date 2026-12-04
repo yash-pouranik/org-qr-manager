@@ -186,19 +186,45 @@ export const assessmentService = {
 
   async importParticipants(
     id: string,
-    participants: Array<{ name: string; phone?: string; email?: string }>
+    participants: Array<{ name: string; phone?: string; email?: string }>,
+    sendEmails = true
   ): Promise<{
     importedCount: number
     rejectedCount: number
+    queuedEmailCount?: number
     rejected: Array<{ row: number; name: string; phone?: string; email?: string; reason: string }>
   }> {
     const res = await fetch(apiUrl(`/api/admin/assessments/${id}/participants/import`), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ participants }),
+      body: JSON.stringify({ participants, sendEmails }),
     })
     const json = await res.json()
     if (!res.ok || !json.success) throw new Error(json.error || 'Failed to import participants')
+    return json.data
+  },
+
+  async sendInvites(id: string): Promise<{
+    queuedCount: number
+    status: { pending: number; sent: number; failed: number; isProcessing: boolean }
+  }> {
+    const res = await fetch(apiUrl(`/api/admin/assessments/${id}/participants/send-invites`), {
+      method: 'POST',
+    })
+    const json = await res.json()
+    if (!res.ok || !json.success) throw new Error(json.error || 'Failed to queue email invites')
+    return json.data
+  },
+
+  async getEmailStatus(id: string): Promise<{
+    pending: number
+    sent: number
+    failed: number
+    isProcessing: boolean
+  }> {
+    const res = await fetch(apiUrl(`/api/admin/assessments/${id}/email-status`))
+    const json = await res.json()
+    if (!res.ok || !json.success) throw new Error(json.error || 'Failed to fetch email status')
     return json.data
   },
 

@@ -1,9 +1,11 @@
 import { useState, useRef } from 'react'
-import { Upload, RotateCcw, Search as SearchIcon, Clock, AlertCircle, CheckCircle2 } from 'lucide-react'
+import { useQuery } from '@tanstack/react-query'
+import { Upload, RotateCcw, Search as SearchIcon, Clock, AlertCircle, CheckCircle2, Mail, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -52,12 +54,21 @@ export function ParticipantsOpsTab({
   const fileRef = useRef<HTMLInputElement>(null)
   const [csvText, setCsvText] = useState('')
   const [search, setSearch] = useState('')
+  const [sendEmails, setSendEmails] = useState(true)
+  const [isSendingInvites, setIsSendingInvites] = useState(false)
   const [isImporting, setIsImporting] = useState(false)
   const [importReport, setImportReport] = useState<{
     importedCount: number
     rejectedCount: number
+    queuedEmailCount?: number
     rejected: Array<{ row: number; name: string; phone?: string; email?: string; reason: string }>
   } | null>(null)
+
+  const { data: emailStatus, refetch: refetchEmailStatus } = useQuery({
+    queryKey: ['assessment-email-status', assessment.id],
+    queryFn: () => assessmentService.getEmailStatus(assessment.id),
+    refetchInterval: (query) => (query.state.data?.isProcessing ? 3000 : false),
+  })
 
   const [extendEndAt, setExtendEndAt] = useState(() => {
     const d = assessment.settings?.end_at ? new Date(assessment.settings.end_at) : new Date()
@@ -84,15 +95,35 @@ export function ParticipantsOpsTab({
     }
     try {
       setIsImporting(true)
-      const report = await assessmentService.importParticipants(assessment.id, parsed)
+      const report = await assessmentService.importParticipants(assessment.id, parsed, sendEmails)
       setImportReport(report)
-      toast.success(`Imported ${report.importedCount} participants (${report.rejectedCount} rejected).`)
+      const emailMsg =
+        sendEmails && report.queuedEmailCount
+          ? ` • ${report.queuedEmailCount} invite email(s) queued.`
+          : ''
+      toast.success(
+        `Imported ${report.importedCount} participants (${report.rejectedCount} rejected)${emailMsg}`
+      )
       setCsvText('')
       onRefresh()
+      refetchEmailStatus()
     } catch (err: any) {
       toast.error(err.message || 'CSV import failed')
     } finally {
       setIsImporting(false)
+    }
+  }
+
+  const handleSendInvites = async () => {
+    try {
+      setIsSendingInvites(true)
+      const res = await assessmentService.sendInvites(assessment.id)
+      toast.success(`Queued ${res.queuedCount} invitation email(s) for background dispatch.`)
+      refetchEmailStatus()
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to queue email invites')
+    } finally {
+      setIsSendingInvites(false)
     }
   }
 
@@ -199,25 +230,42 @@ export function ParticipantsOpsTab({
             className='font-mono text-xs'
           />
 
-          <Button
-            type='button'
-            size='sm'
-            onClick={handleImport}
-            disabled={isImporting || !csvText.trim()}
-            className='text-xs'
-          >
-            {isImporting ? 'Importing...' : 'Import & Normalize Participants'}
-          </Button>
+          <div className='flex flex-wrap items-center justify-between gap-3 pt-1'>
+            <div className='flex items-center gap-2'>
+              <Switch
+                id='send-invite-emails'
+                checked={sendEmails}
+                onCheckedChange={setSendEmails}
+              />
+              <Label htmlFor='send-invite-emails' className='text-xs cursor-pointer'>
+                Automatically queue invitation emails for imported participants
+              </Label>
+            </div>
+            <Button
+              type='button'
+              size='sm'
+              onClick={handleImport}
+              disabled={isImporting || !csvText.trim()}
+              className='text-xs'
+            >
+              {isImporting ? 'Importing...' : 'Import & Normalize Participants'}
+            </Button>
+          </div>
 
           {importReport && (
             <div className='rounded-lg border p-3 text-xs space-y-2 bg-muted/20'>
-              <div className='flex items-center gap-4'>
+              <div className='flex flex-wrap items-center gap-4'>
                 <span className='flex items-center gap-1 text-emerald-600 font-semibold'>
                   <CheckCircle2 className='size-4' /> Imported: {importReport.importedCount}
                 </span>
                 <span className='flex items-center gap-1 text-amber-600 font-semibold'>
                   <AlertCircle className='size-4' /> Rejected: {importReport.rejectedCount}
                 </span>
+                {typeof importReport.queuedEmailCount === 'number' && importReport.queuedEmailCount > 0 && (
+                  <span className='flex items-center gap-1 text-primary font-semibold'>
+                    <Mail className='size-4' /> Emails Queued: {importReport.queuedEmailCount}
+                  </span>
+                )}
               </div>
               {importReport.rejected.length > 0 && (
                 <div className='max-h-36 overflow-y-auto border-t pt-2 space-y-1 text-[11px] text-muted-foreground'>
@@ -237,18 +285,57 @@ export function ParticipantsOpsTab({
       {/* Participant Roster & Reset Attempt */}
       <Card className='border-border/60'>
         <CardHeader className='pb-3'>
-          <div className='flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between'>
-            <CardTitle className='text-sm font-semibold'>
-              Registered Participants ({participants.length})
-            </CardTitle>
-            <div className='relative w-full sm:w-64'>
-              <SearchIcon className='absolute left-2.5 top-2.5 size-3.5 text-muted-foreground' />
-              <Input
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder='Search name, phone, email...'
-                className='h-8 pl-8 text-xs'
-              />
+          <div className='flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between'>
+            <div className='space-y-1'>
+              <CardTitle className='text-sm font-semibold'>
+                Registered Participants ({participants.length})
+              </CardTitle>
+              {emailStatus && (emailStatus.pending > 0 || emailStatus.sent > 0 || emailStatus.failed > 0 || emailStatus.isProcessing) && (
+                <div className='flex flex-wrap items-center gap-2 text-[11px]'>
+                  {emailStatus.isProcessing && (
+                    <span className='inline-flex items-center gap-1 text-amber-600 font-medium'>
+                      <Loader2 className='size-3 animate-spin' /> Sending...
+                    </span>
+                  )}
+                  <Badge variant='outline' className='text-[10px]'>
+                    Pending: {emailStatus.pending}
+                  </Badge>
+                  <Badge variant='secondary' className='text-[10px] text-emerald-700'>
+                    Sent: {emailStatus.sent}
+                  </Badge>
+                  {emailStatus.failed > 0 && (
+                    <Badge variant='destructive' className='text-[10px]'>
+                      Failed: {emailStatus.failed}
+                    </Badge>
+                  )}
+                </div>
+              )}
+            </div>
+            <div className='flex flex-wrap items-center gap-2'>
+              <Button
+                type='button'
+                size='sm'
+                variant='outline'
+                onClick={handleSendInvites}
+                disabled={isSendingInvites || !participants.some((p) => Boolean(p.email))}
+                className='h-8 gap-1.5 text-xs'
+              >
+                {isSendingInvites ? (
+                  <Loader2 className='size-3.5 animate-spin' />
+                ) : (
+                  <Mail className='size-3.5' />
+                )}
+                Send Email Invites
+              </Button>
+              <div className='relative w-full sm:w-56'>
+                <SearchIcon className='absolute left-2.5 top-2.5 size-3.5 text-muted-foreground' />
+                <Input
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder='Search name, phone, email...'
+                  className='h-8 pl-8 text-xs'
+                />
+              </div>
             </div>
           </div>
         </CardHeader>

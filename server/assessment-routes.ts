@@ -14,6 +14,7 @@ import {
   normalizePhone,
   sanitizeQuestionForClient,
 } from './assessment-engine'
+import { assessmentEmailQueue } from './email-queue'
 
 interface RegisterAssessmentDeps {
   app: express.Express
@@ -497,7 +498,7 @@ export function registerAssessmentRoutes({
   app.post('/api/admin/assessments/:id/participants/import', async (req, res) => {
     try {
       const { id } = req.params
-      const { participants } = req.body
+      const { participants, sendEmails = true } = req.body
       if (!Array.isArray(participants)) {
         return res.status(400).json({ success: false, error: 'participants array is required' })
       }
@@ -583,11 +584,46 @@ export function registerAssessmentRoutes({
         imported.push({ ...doc, id: safeId(inserted) })
       }
 
+      // Enqueue invite emails asynchronously (throttled in background MQ)
+      let queuedEmailCount = 0
+      if (sendEmails !== false) {
+        const questions = await loadQuestionsForAssessment(id)
+        const totalDurationSeconds = questions.reduce(
+          (sum, q) => sum + Math.max(0, Number(q.time_limit_seconds || 0)),
+          0
+        )
+        const appBaseUrl =
+          (process.env.APP_URL || process.env.VITE_APP_URL || 'https://tools.gitaforlife.net').replace(/\/$/, '')
+        const assessmentUrl = `${appBaseUrl}/a/${assessment.slug}`
+
+        const emailJobs = imported
+          .filter((p) => Boolean(p.email_normalized))
+          .map((p) => ({
+            assessmentId: id,
+            to: p.email_normalized,
+            participantName: p.name,
+            participantPhone: p.phone_normalized || p.phone || '',
+            assessmentTitle: assessment.title,
+            assessmentUrl,
+            startAt: assessment.settings?.start_at || '',
+            endAt: assessment.settings?.end_at || '',
+            totalQuestions: questions.length || assessment.total_questions || 0,
+            totalDurationSeconds,
+          }))
+
+        queuedEmailCount = assessmentEmailQueue.enqueueBatch(
+          emailJobs,
+          serverUrClient,
+          hasSecretKey
+        )
+      }
+
       res.json({
         success: true,
         data: {
           importedCount: imported.length,
           rejectedCount: rejected.length,
+          queuedEmailCount,
           rejected,
           imported,
         },
@@ -595,6 +631,72 @@ export function registerAssessmentRoutes({
     } catch (err: any) {
       res.status(500).json({ success: false, error: err?.message || 'Import failed' })
     }
+  })
+
+  // Manual Trigger: Enqueue Invite Emails for Participants with Email
+  app.post('/api/admin/assessments/:id/participants/send-invites', async (req, res) => {
+    try {
+      const { id } = req.params
+      const allAssessments = await dbGetAll('assessments')
+      const assessment = allAssessments.find((a: any) => safeId(a) === id && !a.isDeleted)
+      if (!assessment) {
+        return res.status(404).json({ success: false, error: 'Assessment not found' })
+      }
+
+      const allParticipants = await dbGetAll('assessment_participants')
+      const eligible = allParticipants.filter(
+        (p: any) =>
+          String(p.assessment_id) === String(id) &&
+          p.status === 'invited' &&
+          Boolean(p.email_normalized || p.email)
+      )
+
+      const questions = await loadQuestionsForAssessment(id)
+      const totalDurationSeconds = questions.reduce(
+        (sum, q) => sum + Math.max(0, Number(q.time_limit_seconds || 0)),
+        0
+      )
+      const appBaseUrl =
+        (process.env.APP_URL || process.env.VITE_APP_URL || 'https://tools.gitaforlife.net').replace(/\/$/, '')
+      const assessmentUrl = `${appBaseUrl}/a/${assessment.slug}`
+
+      const jobs = eligible.map((p: any) => ({
+        assessmentId: id,
+        to: p.email_normalized || normalizeEmail(p.email),
+        participantName: p.name,
+        participantPhone: p.phone_normalized || p.phone || '',
+        assessmentTitle: assessment.title,
+        assessmentUrl,
+        startAt: assessment.settings?.start_at || '',
+        endAt: assessment.settings?.end_at || '',
+        totalQuestions: questions.length || assessment.total_questions || 0,
+        totalDurationSeconds,
+      }))
+
+      const queuedCount = assessmentEmailQueue.enqueueBatch(
+        jobs,
+        serverUrClient,
+        hasSecretKey
+      )
+
+      res.json({
+        success: true,
+        data: {
+          queuedCount,
+          status: assessmentEmailQueue.getStatus(id),
+        },
+      })
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err?.message || 'Failed to enqueue invites' })
+    }
+  })
+
+  // Email Queue Status Poll
+  app.get('/api/admin/assessments/:id/email-status', (req, res) => {
+    res.json({
+      success: true,
+      data: assessmentEmailQueue.getStatus(req.params.id),
+    })
   })
 
   // Test-Day Op: Reset Participant Attempt
