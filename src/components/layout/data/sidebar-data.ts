@@ -10,6 +10,9 @@ import {
   PlusCircle,
   LayoutGrid,
   LifeBuoy,
+  FileQuestion,
+  UserCheck,
+  Trophy,
 } from 'lucide-react'
 import { type NavGroup } from '../types'
 
@@ -77,6 +80,21 @@ export const assessmentNavGroups: NavGroup[] = [
         title: 'Create Assessment',
         url: '/assessments/create',
         icon: PlusCircle,
+      },
+      {
+        title: 'Questions & Timers',
+        url: '/assessments/questions',
+        icon: FileQuestion,
+      },
+      {
+        title: 'Participants & Ops',
+        url: '/assessments/participants',
+        icon: UserCheck,
+      },
+      {
+        title: 'Results & Leaderboard',
+        url: '/assessments/results',
+        icon: Trophy,
       },
     ],
   },
