@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { Plus, Trash2, Lock, Save, Clock, CheckSquare, CircleDot, AlignLeft } from 'lucide-react'
+import { Plus, Trash2, Lock, Save, Clock, CheckSquare, CircleDot, AlignLeft, Sparkles, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -7,6 +7,14 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import {
   Select,
   SelectContent,
@@ -34,6 +42,21 @@ export function QuestionsBuilderTab({
 }: QuestionsBuilderTabProps) {
   const [questions, setQuestions] = useState<AssessmentQuestionItem[]>(initialQuestions)
   const [isSaving, setIsSaving] = useState(false)
+
+  // AI Test Generator modal state
+  const [aiOpen, setAiOpen] = useState(false)
+  const [isGenerating, setIsGenerating] = useState(false)
+  const [aiTopic, setAiTopic] = useState(assessment.title || '')
+  const [aiContext, setAiContext] = useState('')
+  const [aiDifficulty, setAiDifficulty] = useState<'easy' | 'medium' | 'hard' | 'mixed'>('mixed')
+  const [aiLanguage, setAiLanguage] = useState('English')
+  const [aiReplace, setAiReplace] = useState(false)
+  const [aiCounts, setAiCounts] = useState({
+    mcq_single: 4,
+    mcq_multiple: 1,
+    short_text: 2,
+    long_text: 1,
+  })
 
   useEffect(() => {
     setQuestions(initialQuestions)
@@ -163,6 +186,55 @@ export function QuestionsBuilderTab({
     }
   }
 
+  const handleGenerateAiQuestions = async () => {
+    if (!aiTopic.trim()) {
+      toast.error('Please enter a topic for AI question generation.')
+      return
+    }
+    const totalCount =
+      aiCounts.mcq_single + aiCounts.mcq_multiple + aiCounts.short_text + aiCounts.long_text
+    if (totalCount <= 0 || totalCount > 30) {
+      toast.error('Total requested questions must be between 1 and 30.')
+      return
+    }
+
+    try {
+      setIsGenerating(true)
+      const generated = await assessmentService.generateQuestionsWithAI(assessment.id, {
+        topic: aiTopic.trim(),
+        contextNotes: aiContext.trim(),
+        difficulty: aiDifficulty,
+        language: aiLanguage,
+        counts: aiCounts,
+      })
+
+      const now = Date.now()
+      const baseIndex = aiReplace ? 0 : questions.length
+      const mapped: AssessmentQuestionItem[] = generated.map((g, idx) => ({
+        id: `q_ai_${now}_${idx}`,
+        order_index: baseIndex + idx,
+        question_type: g.question_type,
+        question_text: g.question_text,
+        time_limit_seconds: Math.max(0, Number(g.time_limit_seconds || 45)),
+        points: Math.max(1, Number(g.points || 1)),
+        rubric: g.rubric || '',
+        options: (g.options || []).map((o, oIdx) => ({
+          id: `opt_ai_${now}_${idx}_${oIdx}`,
+          text: o.text,
+          is_correct: Boolean(o.is_correct),
+        })),
+      }))
+
+      setQuestions((prev) => (aiReplace ? mapped : [...prev, ...mapped]))
+      toast.success(`Generated ${mapped.length} questions! Review and click "Save Questions" to persist.`)
+      setAiOpen(false)
+    } catch (err: any) {
+      toast.error(err.message || 'AI question generation failed')
+    } finally {
+      setIsGenerating(false)
+    }
+  }
+
   return (
     <div className='space-y-4'>
       {isLocked && (
@@ -181,7 +253,16 @@ export function QuestionsBuilderTab({
           (MCQ Multiple uses all-or-nothing scoring; no negative marking)
         </div>
         {!isLocked && (
-          <div className='flex gap-2'>
+          <div className='flex flex-wrap gap-2'>
+            <Button
+              type='button'
+              variant='secondary'
+              size='sm'
+              onClick={() => setAiOpen(true)}
+              className='gap-1.5 text-xs'
+            >
+              <Sparkles className='size-3.5 text-amber-600' /> AI Test Generator
+            </Button>
             <Button type='button' variant='outline' size='sm' onClick={handleAddQuestion} className='gap-1.5 text-xs'>
               <Plus className='size-3.5' /> Add Question
             </Button>
@@ -197,9 +278,14 @@ export function QuestionsBuilderTab({
           <CardContent className='space-y-3'>
             <p className='text-sm text-muted-foreground'>No questions added yet.</p>
             {!isLocked && (
-              <Button size='sm' onClick={handleAddQuestion} className='gap-1.5'>
-                <Plus className='size-4' /> Add First Question
-              </Button>
+              <div className='flex justify-center gap-2'>
+                <Button size='sm' variant='secondary' onClick={() => setAiOpen(true)} className='gap-1.5'>
+                  <Sparkles className='size-4 text-amber-600' /> Generate with AI
+                </Button>
+                <Button size='sm' onClick={handleAddQuestion} className='gap-1.5'>
+                  <Plus className='size-4' /> Add First Question
+                </Button>
+              </div>
             )}
           </CardContent>
         </Card>
@@ -305,6 +391,23 @@ export function QuestionsBuilderTab({
                     className='text-sm'
                   />
 
+                  {!isMcq && (
+                    <div className='space-y-1.5 pt-1'>
+                      <Label className='text-xs text-muted-foreground flex items-center gap-1.5'>
+                        <Sparkles className='size-3 text-amber-600' />
+                        AI Evaluation Rubric / Expected Key Points (Optional)
+                      </Label>
+                      <Textarea
+                        value={q.rubric || ''}
+                        onChange={(e) => updateQuestion(qIdx, { rubric: e.target.value })}
+                        placeholder='Describe key concepts, expected depth, or specific criteria the AI evaluator should look for...'
+                        disabled={isLocked}
+                        rows={2}
+                        className='text-xs bg-muted/20'
+                      />
+                    </div>
+                  )}
+
                   {isMcq && (
                     <div className='space-y-2 pt-1'>
                       <Label className='text-xs text-muted-foreground'>
@@ -361,6 +464,170 @@ export function QuestionsBuilderTab({
           })}
         </div>
       )}
+
+      {/* AI Test Generator Modal */}
+      <Dialog open={aiOpen} onOpenChange={setAiOpen}>
+        <DialogContent className='max-w-lg'>
+          <DialogHeader>
+            <DialogTitle className='flex items-center gap-2'>
+              <Sparkles className='size-4 text-amber-600' />
+              AI Test Generator
+            </DialogTitle>
+            <DialogDescription className='text-xs'>
+              Generate structured MCQs and open-ended questions (with AI grading rubrics) using OpenAI.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className='space-y-4 py-2 text-xs'>
+            <div className='space-y-1.5'>
+              <Label className='text-xs'>Topic / Subject *</Label>
+              <Input
+                value={aiTopic}
+                onChange={(e) => setAiTopic(e.target.value)}
+                placeholder='e.g. Bhagavad Gita Chapter 2, Leadership & Nishkama Karma'
+                className='text-xs'
+              />
+            </div>
+
+            <div className='space-y-1.5'>
+              <Label className='text-xs'>Reference Notes / Specific Focus (Optional)</Label>
+              <Textarea
+                value={aiContext}
+                onChange={(e) => setAiContext(e.target.value)}
+                placeholder='Paste syllabus points, key themes, or instructions for question style...'
+                rows={3}
+                className='text-xs'
+              />
+            </div>
+
+            <div className='grid grid-cols-2 gap-3'>
+              <div className='space-y-1.5'>
+                <Label className='text-xs'>Difficulty</Label>
+                <Select
+                  value={aiDifficulty}
+                  onValueChange={(v: any) => setAiDifficulty(v)}
+                >
+                  <SelectTrigger className='h-8 text-xs'>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value='mixed'>Mixed</SelectItem>
+                    <SelectItem value='easy'>Easy</SelectItem>
+                    <SelectItem value='medium'>Medium</SelectItem>
+                    <SelectItem value='hard'>Hard</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className='space-y-1.5'>
+                <Label className='text-xs'>Language</Label>
+                <Select value={aiLanguage} onValueChange={setAiLanguage}>
+                  <SelectTrigger className='h-8 text-xs'>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value='English'>English</SelectItem>
+                    <SelectItem value='Hindi'>Hindi</SelectItem>
+                    <SelectItem value='Hinglish'>Hinglish</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
+            <div className='space-y-1.5'>
+              <Label className='text-xs'>Question Mix (Max 30 total)</Label>
+              <div className='grid grid-cols-2 sm:grid-cols-4 gap-2'>
+                <div className='space-y-1'>
+                  <span className='text-[11px] text-muted-foreground'>MCQ Single</span>
+                  <Input
+                    type='number'
+                    min={0}
+                    max={20}
+                    value={aiCounts.mcq_single}
+                    onChange={(e) =>
+                      setAiCounts((c) => ({ ...c, mcq_single: Math.max(0, Number(e.target.value)) }))
+                    }
+                    className='h-8 text-xs'
+                  />
+                </div>
+                <div className='space-y-1'>
+                  <span className='text-[11px] text-muted-foreground'>MCQ Multi</span>
+                  <Input
+                    type='number'
+                    min={0}
+                    max={20}
+                    value={aiCounts.mcq_multiple}
+                    onChange={(e) =>
+                      setAiCounts((c) => ({ ...c, mcq_multiple: Math.max(0, Number(e.target.value)) }))
+                    }
+                    className='h-8 text-xs'
+                  />
+                </div>
+                <div className='space-y-1'>
+                  <span className='text-[11px] text-muted-foreground'>Short Text</span>
+                  <Input
+                    type='number'
+                    min={0}
+                    max={20}
+                    value={aiCounts.short_text}
+                    onChange={(e) =>
+                      setAiCounts((c) => ({ ...c, short_text: Math.max(0, Number(e.target.value)) }))
+                    }
+                    className='h-8 text-xs'
+                  />
+                </div>
+                <div className='space-y-1'>
+                  <span className='text-[11px] text-muted-foreground'>Long Text</span>
+                  <Input
+                    type='number'
+                    min={0}
+                    max={20}
+                    value={aiCounts.long_text}
+                    onChange={(e) =>
+                      setAiCounts((c) => ({ ...c, long_text: Math.max(0, Number(e.target.value)) }))
+                    }
+                    className='h-8 text-xs'
+                  />
+                </div>
+              </div>
+            </div>
+
+            <label className='flex items-center gap-2 cursor-pointer pt-1'>
+              <input
+                type='checkbox'
+                checked={aiReplace}
+                onChange={(e) => setAiReplace(e.target.checked)}
+                className='size-3.5 accent-primary'
+              />
+              <span className='text-xs text-muted-foreground'>
+                Replace existing questions instead of appending
+              </span>
+            </label>
+          </div>
+
+          <DialogFooter>
+            <Button type='button' variant='outline' size='sm' onClick={() => setAiOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              type='button'
+              size='sm'
+              onClick={handleGenerateAiQuestions}
+              disabled={isGenerating}
+              className='gap-1.5'
+            >
+              {isGenerating ? (
+                <>
+                  <Loader2 className='size-3.5 animate-spin' /> Generating...
+                </>
+              ) : (
+                <>
+                  <Sparkles className='size-3.5' /> Generate Questions
+                </>
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }

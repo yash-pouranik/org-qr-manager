@@ -17,6 +17,19 @@ export interface AssessmentQuestionItem {
   time_limit_seconds: number
   points: number
   options: AssessmentOption[]
+  rubric?: string
+}
+
+export interface AiGradingCriterion {
+  name: string
+  weight: number
+  description: string
+}
+
+export interface AiGradingSettings {
+  enabled: boolean
+  system_prompt?: string
+  criteria?: AiGradingCriterion[]
 }
 
 export interface AssessmentItem {
@@ -34,6 +47,7 @@ export interface AssessmentItem {
     shuffle_questions: boolean
     allow_retake: boolean
     negative_marking: boolean
+    ai_grading?: AiGradingSettings
   }
   total_questions: number
   total_points: number
@@ -68,6 +82,14 @@ export interface SubmissionAnswerItem {
   is_correct: boolean | null
   points_awarded: number
   max_points: number
+  ai_feedback?: string
+  ai_criteria_scores?: Array<{
+    name: string
+    score: number
+    max_score: number
+    comment: string
+  }>
+  graded_by?: 'auto' | 'ai' | 'manual'
 }
 
 export interface SubmissionItem {
@@ -246,6 +268,88 @@ export const assessmentService = {
 
   exportCsvUrl(id: string): string {
     return apiUrl(`/api/admin/assessments/${id}/export`)
+  },
+
+  async generateQuestionsWithAI(
+    id: string,
+    payload: {
+      topic: string
+      contextNotes?: string
+      difficulty?: 'easy' | 'medium' | 'hard' | 'mixed'
+      language?: string
+      counts: {
+        mcq_single: number
+        mcq_multiple: number
+        short_text: number
+        long_text: number
+      }
+    }
+  ): Promise<
+    Array<{
+      question_type: QuestionType
+      question_text: string
+      time_limit_seconds: number
+      points: number
+      rubric: string
+      options: Array<{ text: string; is_correct: boolean }>
+    }>
+  > {
+    const res = await fetch(apiUrl(`/api/admin/assessments/${id}/ai/generate-questions`), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    })
+    const json = await res.json()
+    if (!res.ok || !json.success) throw new Error(json.error || 'AI generation failed')
+    return json.data || []
+  },
+
+  async triggerAiGrading(
+    id: string,
+    forceRegrade = false
+  ): Promise<{
+    queuedCount: number
+    status: { pending: number; graded: number; failed: number; isProcessing: boolean }
+  }> {
+    const res = await fetch(apiUrl(`/api/admin/assessments/${id}/ai/grade-pending`), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ forceRegrade }),
+    })
+    const json = await res.json()
+    if (!res.ok || !json.success) throw new Error(json.error || 'Failed to queue AI grading')
+    return json.data
+  },
+
+  async getAiGradingStatus(id: string): Promise<{
+    pending: number
+    graded: number
+    failed: number
+    isProcessing: boolean
+    configured: boolean
+  }> {
+    const res = await fetch(apiUrl(`/api/admin/assessments/${id}/ai/grading-status`))
+    const json = await res.json()
+    if (!res.ok || !json.success) throw new Error(json.error || 'Failed to get AI grading status')
+    return json.data
+  },
+
+  async overrideSubmissionGrade(
+    assessmentId: string,
+    submissionId: string,
+    grades: Array<{ question_id: string; points_awarded: number }>
+  ): Promise<SubmissionItem> {
+    const res = await fetch(
+      apiUrl(`/api/admin/assessments/${assessmentId}/submissions/${submissionId}/grade`),
+      {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ grades }),
+      }
+    )
+    const json = await res.json()
+    if (!res.ok || !json.success) throw new Error(json.error || 'Failed to save grades')
+    return json.data
   },
 
   // Public Runner APIs

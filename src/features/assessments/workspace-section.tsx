@@ -217,8 +217,10 @@ export function AssessmentWorkspaceSection({ section }: AssessmentWorkspaceSecti
             {section === 'results' && (
               <ResultsLeaderboardTab
                 assessmentId={selectedAssessment.id}
+                assessment={selectedAssessment}
                 submissions={submissions}
                 questions={questions}
+                onRefresh={refreshAll}
               />
             )}
           </>

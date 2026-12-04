@@ -15,6 +15,8 @@ import {
   sanitizeQuestionForClient,
 } from './assessment-engine'
 import { assessmentEmailQueue } from './email-queue'
+import { aiGradingQueue } from './ai-grading-queue'
+import { generateAssessmentQuestionsWithAI, hasOpenAiKey } from './ai-service'
 
 interface RegisterAssessmentDeps {
   app: express.Express
@@ -65,6 +67,11 @@ export function registerAssessmentRoutes({
     return []
   }
 
+  async function dbGetOne(collection: string, id: string): Promise<any | null> {
+    const all = await dbGetAll(collection)
+    return all.find((item: any) => safeId(item) === String(id)) || null
+  }
+
   async function dbInsert(collection: string, doc: any): Promise<any> {
     const nowIso = new Date().toISOString()
     const payload = {
@@ -112,6 +119,16 @@ export function registerAssessmentRoutes({
     const idx = list.findIndex((item: any) => safeId(item) === id)
     if (idx !== -1) list.splice(idx, 1)
   }
+
+  aiGradingQueue.configurePersistence(
+    async (submissionId: string) => {
+      const sub = await dbGetOne('assessment_submissions', submissionId)
+      return sub ? ({ ...sub, id: safeId(sub) } as AssessmentSubmissionRecord) : null
+    },
+    async (submissionId: string, patch: Partial<AssessmentSubmissionRecord>) => {
+      await dbPatch('assessment_submissions', submissionId, patch)
+    }
+  )
 
   // --- Cache-aware Loaders ---
   async function loadAssessmentBySlug(slug: string): Promise<AssessmentRecord | null> {
@@ -453,6 +470,7 @@ export function registerAssessmentRoutes({
           question_text: String(q.question_text || '').trim(),
           time_limit_seconds: Math.max(0, Number(q.time_limit_seconds || 0)),
           points: pts,
+          rubric: isTextType ? String(q.rubric || '').trim() : '',
           options:
             !isTextType && Array.isArray(q.options)
               ? q.options
@@ -747,6 +765,172 @@ export function registerAssessmentRoutes({
       res.json({ success: true, data: list })
     } catch (err: any) {
       res.status(500).json({ success: false, error: err?.message || 'Failed to load submissions' })
+    }
+  })
+
+  // AI Test Generator (OpenAI gpt-6-luna)
+  app.post('/api/admin/assessments/:id/ai/generate-questions', async (req, res) => {
+    try {
+      if (!hasOpenAiKey()) {
+        return res.status(400).json({
+          success: false,
+          error: 'OPENAI_API_KEY is not configured on the backend server.',
+        })
+      }
+      const { id } = req.params
+      const assessment = await dbGetOne('assessments', id)
+      if (!assessment) {
+        return res.status(404).json({ success: false, error: 'Assessment not found' })
+      }
+      if (
+        assessment.status === 'published' ||
+        assessment.status === 'paused' ||
+        assessment.status === 'closed'
+      ) {
+        return res.status(400).json({
+          success: false,
+          error: 'Questions are locked once an assessment is published.',
+        })
+      }
+
+      const { topic, contextNotes, difficulty, language, counts } = req.body || {}
+      if (!topic || !String(topic).trim()) {
+        return res.status(400).json({ success: false, error: 'Topic is required.' })
+      }
+
+      const generated = await generateAssessmentQuestionsWithAI({
+        assessmentTitle: assessment.title || 'Assessment',
+        topic: String(topic).trim(),
+        contextNotes: contextNotes ? String(contextNotes).trim() : '',
+        difficulty: difficulty || 'mixed',
+        language: language || 'English',
+        counts: {
+          mcq_single: Math.max(0, Number(counts?.mcq_single || 0)),
+          mcq_multiple: Math.max(0, Number(counts?.mcq_multiple || 0)),
+          short_text: Math.max(0, Number(counts?.short_text || 0)),
+          long_text: Math.max(0, Number(counts?.long_text || 0)),
+        },
+      })
+
+      res.json({ success: true, data: generated })
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err?.message || 'AI question generation failed' })
+    }
+  })
+
+  // AI Grading Queue Trigger (LLM-as-a-Judge for short_text & long_text)
+  app.post('/api/admin/assessments/:id/ai/grade-pending', async (req, res) => {
+    try {
+      if (!hasOpenAiKey()) {
+        return res.status(400).json({
+          success: false,
+          error: 'OPENAI_API_KEY is not configured on the backend server.',
+        })
+      }
+      const { id } = req.params
+      const { forceRegrade = false } = req.body || {}
+
+      const assessment = await dbGetOne('assessments', id)
+      if (!assessment) {
+        return res.status(404).json({ success: false, error: 'Assessment not found' })
+      }
+
+      const questions = await loadQuestionsForAssessment(id)
+      const allSubs = await dbGetAll('assessment_submissions')
+      const targetSubs = allSubs
+        .filter((s: any) => String(s.assessment_id) === String(id))
+        .filter((s: any) => {
+          const hasText = (s.raw_answers || []).some(
+            (a: any) => a.question_type === 'short_text' || a.question_type === 'long_text'
+          )
+          if (!hasText) return false
+          return forceRegrade ? true : s.status === 'needs_sheet_review'
+        })
+
+      const queuedCount = aiGradingQueue.enqueueBatch({
+        assessment: { ...assessment, id: safeId(assessment) } as AssessmentRecord,
+        questions,
+        submissionIds: targetSubs.map((s: any) => safeId(s)),
+        forceRegrade: Boolean(forceRegrade),
+      })
+
+      res.json({
+        success: true,
+        data: {
+          queuedCount,
+          status: aiGradingQueue.getStatus(id),
+        },
+      })
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err?.message || 'Failed to queue AI grading' })
+    }
+  })
+
+  app.get('/api/admin/assessments/:id/ai/grading-status', async (req, res) => {
+    const { id } = req.params
+    res.json({
+      success: true,
+      data: {
+        ...aiGradingQueue.getStatus(id),
+        configured: hasOpenAiKey(),
+      },
+    })
+  })
+
+  // Manual Score Override for individual submission answers
+  app.patch('/api/admin/assessments/:id/submissions/:subId/grade', async (req, res) => {
+    try {
+      const { id, subId } = req.params
+      const { grades } = req.body || {}
+      if (!Array.isArray(grades)) {
+        return res.status(400).json({ success: false, error: 'grades array is required' })
+      }
+
+      const sub = await dbGetOne('assessment_submissions', subId)
+      if (!sub || String(sub.assessment_id) !== String(id)) {
+        return res.status(404).json({ success: false, error: 'Submission not found' })
+      }
+
+      const overrideMap = new Map<string, number>()
+      for (const g of grades) {
+        if (g?.question_id) {
+          overrideMap.set(String(g.question_id), Number(g.points_awarded || 0))
+        }
+      }
+
+      let newTotal = 0
+      let maxScore = 0
+      const updatedAnswers = (sub.raw_answers || []).map((ans: any) => {
+        const maxPts = Math.max(0, Number(ans.max_points || 0))
+        maxScore += maxPts
+        if (overrideMap.has(String(ans.question_id))) {
+          const clamped = Math.max(0, Math.min(maxPts, overrideMap.get(String(ans.question_id))!))
+          newTotal += clamped
+          return {
+            ...ans,
+            points_awarded: clamped,
+            graded_by: 'manual',
+          }
+        }
+        newTotal += Math.max(0, Number(ans.points_awarded || 0))
+        return ans
+      })
+
+      const finalMax = maxScore > 0 ? maxScore : Number(sub.max_score || 0)
+      const percentage = finalMax > 0 ? Math.round((newTotal / finalMax) * 100) : 0
+
+      await dbPatch('assessment_submissions', subId, {
+        raw_answers: updatedAnswers,
+        auto_score: Number(newTotal.toFixed(2)),
+        max_score: finalMax,
+        percentage,
+        status: 'graded',
+      })
+
+      const updated = await dbGetOne('assessment_submissions', subId)
+      res.json({ success: true, data: updated ? { ...updated, id: safeId(updated) } : null })
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err?.message || 'Failed to update grades' })
     }
   })
 
@@ -1190,7 +1374,7 @@ export function registerAssessmentRoutes({
         submitted_at: nowIso,
       }
 
-      await dbInsert('assessment_submissions', subDoc)
+      const insertedSub = await dbInsert('assessment_submissions', subDoc)
       await dbPatch('assessment_participants', participantId, {
         status: 'completed',
         completed_at: nowIso,
@@ -1202,6 +1386,18 @@ export function registerAssessmentRoutes({
         updated_at: nowIso,
       })
       await invalidateAssessmentCache(assessment.id, assessment.slug)
+
+      if (
+        hasTextQuestions &&
+        assessment.settings?.ai_grading?.enabled !== false &&
+        hasOpenAiKey()
+      ) {
+        aiGradingQueue.enqueueSubmission({
+          assessment,
+          questions,
+          submissionId: safeId(insertedSub),
+        })
+      }
 
       res.json({
         success: true,

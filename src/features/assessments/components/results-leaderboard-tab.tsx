@@ -1,4 +1,6 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { toast } from 'sonner'
 import {
   Download,
   Trophy,
@@ -10,6 +12,13 @@ import {
   BarChart3,
   Users,
   TrendingUp,
+  Sparkles,
+  Loader2,
+  SlidersHorizontal,
+  Save,
+  Plus,
+  Trash2,
+  RefreshCw,
 } from 'lucide-react'
 import {
   ResponsiveContainer,
@@ -22,32 +31,186 @@ import {
 } from 'recharts'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Switch } from '@/components/ui/switch'
+import { Textarea } from '@/components/ui/textarea'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import {
   Dialog,
   DialogContent,
   DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
 import {
+  AiGradingCriterion,
+  AssessmentItem,
   AssessmentQuestionItem,
   SubmissionItem,
   assessmentService,
 } from '@/services/assessment-service'
 
+const DEFAULT_CRITERIA: AiGradingCriterion[] = [
+  {
+    name: 'Relevance & Clarity',
+    weight: 30,
+    description: 'Directly addresses the question with clear, coherent expression.',
+  },
+  {
+    name: 'Conceptual Accuracy & Depth',
+    weight: 45,
+    description: 'Demonstrates accurate understanding of core principles and key concepts.',
+  },
+  {
+    name: 'Reasoning & Completeness',
+    weight: 25,
+    description: 'Provides thoughtful justification, examples, or complete coverage of the prompt.',
+  },
+]
+
 interface ResultsLeaderboardTabProps {
   assessmentId: string
+  assessment?: AssessmentItem
   submissions: SubmissionItem[]
   questions?: AssessmentQuestionItem[]
+  onRefresh?: () => void
 }
 
 export function ResultsLeaderboardTab({
   assessmentId,
+  assessment,
   submissions,
   questions = [],
+  onRefresh,
 }: ResultsLeaderboardTabProps) {
   const [selectedSub, setSelectedSub] = useState<SubmissionItem | null>(null)
+  const [isTriggeringAi, setIsTriggeringAi] = useState(false)
+
+  // Manual grade overrides state keyed by question_id
+  const [gradeDrafts, setGradeDrafts] = useState<Record<string, number>>({})
+  const [isSavingGrades, setIsSavingGrades] = useState(false)
+
+  // AI Rubric & Prompt settings modal
+  const [rubricOpen, setRubricOpen] = useState(false)
+  const [isSavingRubric, setIsSavingRubric] = useState(false)
+  const [aiEnabled, setAiEnabled] = useState<boolean>(
+    assessment?.settings?.ai_grading?.enabled ?? true
+  )
+  const [aiPrompt, setAiPrompt] = useState<string>(
+    assessment?.settings?.ai_grading?.system_prompt ?? ''
+  )
+  const [aiCriteria, setAiCriteria] = useState<AiGradingCriterion[]>(
+    assessment?.settings?.ai_grading?.criteria?.length
+      ? assessment.settings.ai_grading.criteria
+      : DEFAULT_CRITERIA
+  )
+
+  useEffect(() => {
+    setAiEnabled(assessment?.settings?.ai_grading?.enabled ?? true)
+    setAiPrompt(assessment?.settings?.ai_grading?.system_prompt ?? '')
+    setAiCriteria(
+      assessment?.settings?.ai_grading?.criteria?.length
+        ? assessment.settings.ai_grading.criteria
+        : DEFAULT_CRITERIA
+    )
+  }, [assessment])
+
+  const { data: aiStatus, refetch: refetchAiStatus } = useQuery({
+    queryKey: ['assessment-ai-grading-status', assessmentId],
+    queryFn: () => assessmentService.getAiGradingStatus(assessmentId),
+    refetchInterval: (query) => (query.state.data?.isProcessing ? 3000 : false),
+  })
+
+  const prevProcessingRef = useRef(false)
+  useEffect(() => {
+    const isProc = Boolean(aiStatus?.isProcessing)
+    if (prevProcessingRef.current && !isProc) {
+      onRefresh?.()
+    }
+    prevProcessingRef.current = isProc
+  }, [aiStatus?.isProcessing, onRefresh])
+
+  const openInspector = (sub: SubmissionItem) => {
+    setSelectedSub(sub)
+    const drafts: Record<string, number> = {}
+    for (const ans of sub.raw_answers || []) {
+      if (ans.question_type === 'short_text' || ans.question_type === 'long_text') {
+        drafts[ans.question_id] = Number(ans.points_awarded || 0)
+      }
+    }
+    setGradeDrafts(drafts)
+  }
+
+  const handleRunAiGrading = async (forceRegrade: boolean) => {
+    try {
+      setIsTriggeringAi(true)
+      const res = await assessmentService.triggerAiGrading(assessmentId, forceRegrade)
+      if (res.queuedCount === 0) {
+        toast.info('No pending text submissions found to grade.')
+      } else {
+        toast.success(`Queued ${res.queuedCount} submission(s) for AI evaluation.`)
+      }
+      refetchAiStatus()
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to start AI grading')
+    } finally {
+      setIsTriggeringAi(false)
+    }
+  }
+
+  const handleSaveRubricSettings = async () => {
+    if (!assessment) return
+    try {
+      setIsSavingRubric(true)
+      await assessmentService.update(assessmentId, {
+        settings: {
+          ...assessment.settings,
+          ai_grading: {
+            enabled: aiEnabled,
+            system_prompt: aiPrompt.trim(),
+            criteria: aiCriteria.filter((c) => c.name.trim().length > 0),
+          },
+        },
+      })
+      toast.success('AI evaluation rubric & prompt saved!')
+      setRubricOpen(false)
+      onRefresh?.()
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to save AI rubric settings')
+    } finally {
+      setIsSavingRubric(false)
+    }
+  }
+
+  const handleSaveManualOverrides = async () => {
+    if (!selectedSub) return
+    try {
+      setIsSavingGrades(true)
+      const grades = Object.entries(gradeDrafts).map(([question_id, points_awarded]) => ({
+        question_id,
+        points_awarded,
+      }))
+      const updated = await assessmentService.overrideSubmissionGrade(
+        assessmentId,
+        selectedSub.id,
+        grades
+      )
+      setSelectedSub(updated)
+      toast.success('Manual score overrides saved!')
+      onRefresh?.()
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to save score overrides')
+    } finally {
+      setIsSavingGrades(false)
+    }
+  }
+
+  const pendingTextCount = useMemo(
+    () => submissions.filter((s) => s.status === 'needs_sheet_review').length,
+    [submissions]
+  )
 
   const questionMap = new Map<string, AssessmentQuestionItem>(
     questions.map((q) => [q.id, q])
@@ -198,21 +361,82 @@ export function ResultsLeaderboardTab({
       {/* Leaderboard Table */}
       <Card className='border-border/60'>
         <CardHeader className='flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between'>
-          <div>
+          <div className='space-y-1'>
             <CardTitle className='text-sm font-semibold flex items-center gap-2'>
               <Trophy className='size-4 text-amber-500' />
               Submissions &amp; Leaderboard ({submissions.length})
             </CardTitle>
             <CardDescription className='text-xs'>
-              Ranked by Auto Score (descending) and Total Time Taken (ascending tie-breaker). Click View to inspect individual answers.
+              Ranked by Total Score (descending) and Total Time Taken (ascending tie-breaker). Click View to inspect or override grades.
             </CardDescription>
+            {aiStatus && (aiStatus.pending > 0 || aiStatus.graded > 0 || aiStatus.failed > 0 || aiStatus.isProcessing) && (
+              <div className='flex flex-wrap items-center gap-2 pt-1 text-[11px]'>
+                {aiStatus.isProcessing && (
+                  <span className='inline-flex items-center gap-1 text-amber-600 font-medium'>
+                    <Loader2 className='size-3 animate-spin' /> AI Evaluating...
+                  </span>
+                )}
+                <Badge variant='outline' className='text-[10px]'>
+                  AI Queue Pending: {aiStatus.pending}
+                </Badge>
+                <Badge variant='secondary' className='text-[10px] text-emerald-700'>
+                  AI Graded: {aiStatus.graded}
+                </Badge>
+                {aiStatus.failed > 0 && (
+                  <Badge variant='destructive' className='text-[10px]'>
+                    AI Failed: {aiStatus.failed}
+                  </Badge>
+                )}
+              </div>
+            )}
           </div>
 
-          <Button asChild size='sm' variant='outline' className='gap-1.5 text-xs'>
-            <a href={assessmentService.exportCsvUrl(assessmentId)} download>
-              <Download className='size-3.5' /> Export Results CSV
-            </a>
-          </Button>
+          <div className='flex flex-wrap items-center gap-2'>
+            {assessment && (
+              <Button
+                type='button'
+                size='sm'
+                variant='outline'
+                onClick={() => setRubricOpen(true)}
+                className='gap-1.5 text-xs'
+              >
+                <SlidersHorizontal className='size-3.5' /> AI Rubric &amp; Prompt
+              </Button>
+            )}
+            <Button
+              type='button'
+              size='sm'
+              variant='secondary'
+              disabled={isTriggeringAi || pendingTextCount === 0}
+              onClick={() => handleRunAiGrading(false)}
+              className='gap-1.5 text-xs'
+            >
+              {isTriggeringAi ? (
+                <Loader2 className='size-3.5 animate-spin' />
+              ) : (
+                <Sparkles className='size-3.5 text-amber-600' />
+              )}
+              Grade Pending with AI ({pendingTextCount})
+            </Button>
+            {submissions.length > 0 && (
+              <Button
+                type='button'
+                size='sm'
+                variant='outline'
+                disabled={isTriggeringAi}
+                onClick={() => handleRunAiGrading(true)}
+                className='gap-1.5 text-xs'
+                title='Re-evaluate all text answers using current rubric & prompt'
+              >
+                <RefreshCw className='size-3.5' /> Re-grade All
+              </Button>
+            )}
+            <Button asChild size='sm' variant='outline' className='gap-1.5 text-xs'>
+              <a href={assessmentService.exportCsvUrl(assessmentId)} download>
+                <Download className='size-3.5' /> Export CSV
+              </a>
+            </Button>
+          </div>
         </CardHeader>
 
         <CardContent>
@@ -271,7 +495,7 @@ export function ResultsLeaderboardTab({
                             type='button'
                             size='sm'
                             variant='outline'
-                            onClick={() => setSelectedSub(sub)}
+                            onClick={() => openInspector(sub)}
                             className='h-7 gap-1 px-2.5 text-[11px]'
                           >
                             <Eye className='size-3.5' /> View
@@ -347,7 +571,7 @@ export function ResultsLeaderboardTab({
                                 Timed Out
                               </Badge>
                             )}
-                            {!isText && (
+                            {!isText ? (
                               <Badge
                                 variant={ans.is_correct ? 'default' : 'destructive'}
                                 className='text-[10px] gap-1'
@@ -359,17 +583,83 @@ export function ResultsLeaderboardTab({
                                 )}
                                 {ans.points_awarded}/{ans.max_points} pts
                               </Badge>
+                            ) : (
+                              <Badge variant='secondary' className='text-[10px] gap-1'>
+                                {ans.graded_by === 'ai' && <Sparkles className='size-3 text-amber-600' />}
+                                {ans.points_awarded}/{ans.max_points} pts
+                                {ans.graded_by === 'ai'
+                                  ? ' (AI)'
+                                  : ans.graded_by === 'manual'
+                                    ? ' (Manual)'
+                                    : ''}
+                              </Badge>
                             )}
                           </div>
                         </div>
 
                         {isText ? (
-                          <div className='rounded-md bg-muted/40 p-2.5 text-foreground whitespace-pre-wrap'>
-                            {ans.text_answer ? (
-                              ans.text_answer
-                            ) : (
-                              <span className='italic text-muted-foreground'>No answer provided</span>
+                          <div className='space-y-2'>
+                            <div className='rounded-md bg-muted/40 p-2.5 text-foreground whitespace-pre-wrap'>
+                              {ans.text_answer ? (
+                                ans.text_answer
+                              ) : (
+                                <span className='italic text-muted-foreground'>No answer provided</span>
+                              )}
+                            </div>
+
+                            {ans.ai_feedback && (
+                              <div className='rounded-md border border-amber-500/20 bg-amber-500/5 p-2.5 space-y-1.5'>
+                                <div className='flex items-center gap-1.5 font-semibold text-amber-800 dark:text-amber-300 text-[11px]'>
+                                  <Sparkles className='size-3' /> AI Evaluation Feedback
+                                </div>
+                                <p className='text-[11px] text-muted-foreground'>{ans.ai_feedback}</p>
+                                {ans.ai_criteria_scores && ans.ai_criteria_scores.length > 0 && (
+                                  <div className='grid grid-cols-1 sm:grid-cols-3 gap-1.5 pt-1'>
+                                    {ans.ai_criteria_scores.map((cs, cIdx) => (
+                                      <div
+                                        key={cIdx}
+                                        className='rounded border border-border/50 bg-background/70 p-1.5 text-[10px]'
+                                      >
+                                        <div className='flex items-center justify-between font-semibold'>
+                                          <span>{cs.name}</span>
+                                          <span>
+                                            {cs.score}/{cs.max_score}
+                                          </span>
+                                        </div>
+                                        {cs.comment && (
+                                          <p className='text-muted-foreground mt-0.5 leading-tight'>
+                                            {cs.comment}
+                                          </p>
+                                        )}
+                                      </div>
+                                    ))}
+                                  </div>
+                                )}
+                              </div>
                             )}
+
+                            <div className='flex items-center justify-end gap-2 pt-1'>
+                              <Label className='text-[11px] text-muted-foreground'>
+                                Override Score (0–{ans.max_points}):
+                              </Label>
+                              <Input
+                                type='number'
+                                min={0}
+                                max={ans.max_points}
+                                step={0.5}
+                                value={gradeDrafts[ans.question_id] ?? ans.points_awarded}
+                                onChange={(e) =>
+                                  setGradeDrafts((prev) => ({
+                                    ...prev,
+                                    [ans.question_id]: Math.max(
+                                      0,
+                                      Math.min(ans.max_points, Number(e.target.value))
+                                    ),
+                                  }))
+                                }
+                                className='h-7 w-20 text-xs font-mono'
+                              />
+                            </div>
                           </div>
                         ) : (
                           <div className='space-y-1 pt-1'>
@@ -409,8 +699,160 @@ export function ResultsLeaderboardTab({
                   })
                 )}
               </div>
+
+              {(selectedSub.raw_answers || []).some(
+                (a) => a.question_type === 'short_text' || a.question_type === 'long_text'
+              ) && (
+                <DialogFooter className='pt-2'>
+                  <Button
+                    type='button'
+                    size='sm'
+                    onClick={handleSaveManualOverrides}
+                    disabled={isSavingGrades}
+                    className='gap-1.5 text-xs'
+                  >
+                    <Save className='size-3.5' />
+                    {isSavingGrades ? 'Saving...' : 'Save Score Overrides'}
+                  </Button>
+                </DialogFooter>
+              )}
             </>
           )}
+        </DialogContent>
+      </Dialog>
+
+      {/* AI Rubric & Prompt Settings Modal */}
+      <Dialog open={rubricOpen} onOpenChange={setRubricOpen}>
+        <DialogContent className='sm:max-w-xl max-h-[85vh] overflow-y-auto'>
+          <DialogHeader>
+            <DialogTitle className='flex items-center gap-2'>
+              <SlidersHorizontal className='size-4 text-primary' />
+              AI Evaluation Rubric &amp; Prompt
+            </DialogTitle>
+            <DialogDescription className='text-xs'>
+              Configure the LLM-as-a-Judge parameters and custom prompt used by the AI grading queue for short &amp; long text responses.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className='space-y-4 py-2 text-xs'>
+            <div className='flex items-center justify-between rounded-lg border p-3'>
+              <div>
+                <div className='font-medium'>Auto-Grade Text Answers on Submit</div>
+                <div className='text-[11px] text-muted-foreground'>
+                  Automatically queue new submissions for AI evaluation in the background.
+                </div>
+              </div>
+              <Switch checked={aiEnabled} onCheckedChange={setAiEnabled} />
+            </div>
+
+            <div className='space-y-1.5'>
+              <Label className='text-xs'>Custom Evaluator Prompt (Optional)</Label>
+              <Textarea
+                value={aiPrompt}
+                onChange={(e) => setAiPrompt(e.target.value)}
+                placeholder='e.g. Grade with warmth and clarity. Reward practical real-life examples and clear philosophical understanding. Penalize vague one-liners.'
+                rows={3}
+                className='text-xs'
+              />
+            </div>
+
+            <div className='space-y-2'>
+              <div className='flex items-center justify-between'>
+                <Label className='text-xs'>Weighted Evaluation Parameters</Label>
+                <Button
+                  type='button'
+                  size='sm'
+                  variant='ghost'
+                  onClick={() =>
+                    setAiCriteria((prev) => [
+                      ...prev,
+                      { name: 'New Criterion', weight: 20, description: '' },
+                    ])
+                  }
+                  className='h-7 gap-1 text-[11px]'
+                >
+                  <Plus className='size-3' /> Add Parameter
+                </Button>
+              </div>
+
+              <div className='space-y-2'>
+                {aiCriteria.map((c, idx) => (
+                  <div key={idx} className='rounded-lg border p-2.5 space-y-2 bg-muted/20'>
+                    <div className='flex items-center gap-2'>
+                      <Input
+                        value={c.name}
+                        onChange={(e) =>
+                          setAiCriteria((prev) =>
+                            prev.map((item, i) => (i === idx ? { ...item, name: e.target.value } : item))
+                          )
+                        }
+                        placeholder='Parameter name'
+                        className='h-8 text-xs flex-1'
+                      />
+                      <div className='flex items-center gap-1'>
+                        <Input
+                          type='number'
+                          min={0}
+                          max={100}
+                          value={c.weight}
+                          onChange={(e) =>
+                            setAiCriteria((prev) =>
+                              prev.map((item, i) =>
+                                i === idx ? { ...item, weight: Math.max(0, Number(e.target.value)) } : item
+                              )
+                            )
+                          }
+                          className='h-8 w-16 text-xs font-mono'
+                        />
+                        <span className='text-[11px] text-muted-foreground'>%</span>
+                      </div>
+                      {aiCriteria.length > 1 && (
+                        <Button
+                          type='button'
+                          variant='ghost'
+                          size='icon'
+                          onClick={() =>
+                            setAiCriteria((prev) => prev.filter((_, i) => i !== idx))
+                          }
+                          className='size-8 text-destructive'
+                        >
+                          <Trash2 className='size-3.5' />
+                        </Button>
+                      )}
+                    </div>
+                    <Input
+                      value={c.description}
+                      onChange={(e) =>
+                        setAiCriteria((prev) =>
+                          prev.map((item, i) =>
+                            i === idx ? { ...item, description: e.target.value } : item
+                          )
+                        )
+                      }
+                      placeholder='What should the AI look for in this parameter?'
+                      className='h-7 text-[11px]'
+                    />
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <DialogFooter>
+            <Button type='button' variant='outline' size='sm' onClick={() => setRubricOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              type='button'
+              size='sm'
+              onClick={handleSaveRubricSettings}
+              disabled={isSavingRubric}
+              className='gap-1.5'
+            >
+              <Save className='size-3.5' />
+              {isSavingRubric ? 'Saving...' : 'Save Rubric & Prompt'}
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>

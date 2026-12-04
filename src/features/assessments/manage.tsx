@@ -193,8 +193,10 @@ export function ManageAssessmentPage() {
           <TabsContent value='results' className='pt-4'>
             <ResultsLeaderboardTab
               assessmentId={assessment.id}
+              assessment={assessment}
               submissions={submissions}
               questions={questions}
+              onRefresh={refreshAll}
             />
           </TabsContent>
         </Tabs>

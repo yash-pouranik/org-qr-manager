@@ -17,6 +17,19 @@ export interface AssessmentQuestion {
   time_limit_seconds: number
   points: number
   options: QuestionOption[]
+  rubric?: string
+}
+
+export interface AiGradingCriterion {
+  name: string
+  weight: number
+  description: string
+}
+
+export interface AiGradingSettings {
+  enabled: boolean
+  system_prompt?: string
+  criteria?: AiGradingCriterion[]
 }
 
 export interface AssessmentSettings {
@@ -25,6 +38,7 @@ export interface AssessmentSettings {
   shuffle_questions: boolean
   allow_retake: boolean
   negative_marking: boolean
+  ai_grading?: AiGradingSettings
 }
 
 export interface AssessmentRecord {
@@ -76,11 +90,21 @@ export interface AssessmentParticipantRecord {
   expires_at: string
 }
 
+export interface AiCriterionScore {
+  name: string
+  score: number
+  max_score: number
+  comment: string
+}
+
 export interface GradedAnswerEntry extends RawAnswerEntry {
   question_type: QuestionType
   is_correct: boolean | null
   points_awarded: number
   max_points: number
+  ai_feedback?: string
+  ai_criteria_scores?: AiCriterionScore[]
+  graded_by?: 'auto' | 'ai' | 'manual'
 }
 
 export interface AssessmentSubmissionRecord {
