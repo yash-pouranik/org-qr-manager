@@ -1,5 +1,5 @@
 import axios from 'axios'
-import { apiUrl } from '@/lib/api-client'
+import { apiUrl, getAuthToken } from '@/lib/api-client'
 
 export interface TimeSeriesPoint {
   date: string
@@ -66,8 +66,10 @@ export const analyticsService = {
         queryParams.set('time_range', params.timeRange)
       }
 
+      const token = getAuthToken()
       const res = await axios.get<{ success: boolean; data: AnalyticsSummary }>(
-        apiUrl(`/api/admin/analytics/summary?${queryParams.toString()}`)
+        apiUrl(`/api/admin/analytics/summary?${queryParams.toString()}`),
+        { headers: token ? { Authorization: `Bearer ${token}` } : undefined }
       )
       return res.data.data
     } catch (err) {
@@ -93,9 +95,11 @@ export const analyticsService = {
    * Simulate sample test scans for testing & demonstration
    */
   async simulateScans(count = 15, qrCodeId?: string): Promise<{ success: boolean; message: string }> {
+    const token = getAuthToken()
     const res = await axios.post<{ success: boolean; message: string }>(
       apiUrl('/api/admin/analytics/simulate-scan'),
-      { count, qrCodeId }
+      { count, qrCodeId },
+      { headers: token ? { Authorization: `Bearer ${token}` } : undefined }
     )
     return res.data
   },
@@ -104,7 +108,12 @@ export const analyticsService = {
    * Run custom MongoDB aggregation pipeline
    */
   async executePipeline(pipeline: any[]): Promise<any> {
-    const res = await axios.post(apiUrl('/api/admin/analytics/aggregate'), { pipeline })
+    const token = getAuthToken()
+    const res = await axios.post(
+      apiUrl('/api/admin/analytics/aggregate'),
+      { pipeline },
+      { headers: token ? { Authorization: `Bearer ${token}` } : undefined }
+    )
     return res.data
   },
 }

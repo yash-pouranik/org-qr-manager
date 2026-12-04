@@ -431,10 +431,18 @@ export function ResultsLeaderboardTab({
                 <RefreshCw className='size-3.5' /> Re-grade All
               </Button>
             )}
-            <Button asChild size='sm' variant='outline' className='gap-1.5 text-xs'>
-              <a href={assessmentService.exportCsvUrl(assessmentId)} download>
-                <Download className='size-3.5' /> Export CSV
-              </a>
+            <Button
+              type='button'
+              size='sm'
+              variant='outline'
+              onClick={() =>
+                assessmentService
+                  .downloadExportCsv(assessmentId)
+                  .catch((err: any) => toast.error(err?.message || 'CSV export failed'))
+              }
+              className='gap-1.5 text-xs'
+            >
+              <Download className='size-3.5' /> Export CSV
             </Button>
           </div>
         </CardHeader>

@@ -5,12 +5,10 @@ export const Route = createFileRoute('/_authenticated')({
   beforeLoad: ({ location }) => {
     if (typeof window === 'undefined') return
 
-    const hasToken =
-      localStorage.getItem('ub_auth_token') ||
-      localStorage.getItem('org_user_profile') ||
-      document.cookie.includes('thisisjustarandomstring')
+    const hasToken = Boolean(localStorage.getItem('ub_auth_token'))
 
     if (!hasToken) {
+      localStorage.removeItem('org_user_profile')
       throw redirect({
         to: '/sign-in',
         search: { redirect: location.href },

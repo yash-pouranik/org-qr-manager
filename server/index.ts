@@ -25,6 +25,7 @@ import cors from 'cors';
 import { UrBackendClient } from '@urbackend/sdk';
 import { handleRedirectRequest } from './redirect-engine.js';
 import { registerAssessmentRoutes } from './assessment-routes.js';
+import { createAuthMiddleware, requireRole } from './auth-middleware.js';
 
 const app = express();
 const PORT = process.env.PORT || 3001;
@@ -43,6 +44,13 @@ const INITIAL_SUPER_ADMIN_EMAIL =
  */
 export const serverUrClient = new UrBackendClient({
   apiKey: URBACKEND_SECRET_KEY,
+  baseUrl: URBACKEND_BASE_URL,
+});
+
+const authUrClient = new UrBackendClient({
+  apiKey:
+    process.env.VITE_URBACKEND_PUBLISHABLE_KEY ||
+    URBACKEND_SECRET_KEY,
   baseUrl: URBACKEND_BASE_URL,
 });
 
@@ -298,6 +306,20 @@ app.get('/r/:shortCode', async (req, res) => {
 });
 
 /* ==========================================================================
+   AUTH & RBAC GATEWAY FOR /api/admin/*
+   ========================================================================== */
+
+const { requireAuth } = createAuthMiddleware({
+  authClient: authUrClient,
+  serverUrClient,
+  hasSecretKey: () => Boolean(URBACKEND_SECRET_KEY && URBACKEND_SECRET_KEY.startsWith('sk_live_')),
+  initialSuperAdminEmail: INITIAL_SUPER_ADMIN_EMAIL,
+  fallbackUsers: inMemoryUsers,
+});
+
+app.use('/api/admin', requireAuth);
+
+/* ==========================================================================
    DEPARTMENT GOVERNANCE APIS
    ========================================================================== */
 
@@ -436,7 +458,7 @@ app.get('/api/admin/departments', async (_req, res) => {
 /**
  * Create a new department
  */
-app.post('/api/admin/departments', async (req, res) => {
+app.post('/api/admin/departments', requireRole(['super_admin', 'admin']), async (req, res) => {
   const { name, slug, description, managerName, managerEmail } = req.body;
 
   if (!name || !slug) {
@@ -487,7 +509,7 @@ app.post('/api/admin/departments', async (req, res) => {
 /**
  * Update a department
  */
-app.put('/api/admin/departments/:id', async (req, res) => {
+app.put('/api/admin/departments/:id', requireRole(['super_admin', 'admin']), async (req, res) => {
   const { id } = req.params;
   const { name, description, managerName, managerEmail, status } = req.body;
 
@@ -546,7 +568,7 @@ app.put('/api/admin/departments/:id', async (req, res) => {
 /**
  * Delete a department (Enforces active QR & Member dependency check)
  */
-app.delete('/api/admin/departments/:id', async (req, res) => {
+app.delete('/api/admin/departments/:id', requireRole(['super_admin', 'admin']), async (req, res) => {
   const { id } = req.params;
 
   if (URBACKEND_SECRET_KEY && URBACKEND_SECRET_KEY.startsWith('sk_live_')) {
@@ -680,7 +702,7 @@ app.get('/api/admin/users', async (_req, res) => {
  * Create user account with credentials
  * In urBackend production, registers through POST /api/userAuth/signup.
  */
-app.post('/api/admin/users', async (req, res) => {
+app.post('/api/admin/users', requireRole(['super_admin', 'admin']), async (req, res) => {
   const { firstName, lastName, username, email, password, phoneNumber, role, departmentId } = req.body;
 
   if (!email || !username) {
@@ -804,7 +826,7 @@ app.post('/api/admin/users', async (req, res) => {
  * Super Admin Role & Status Management Endpoint (Server-Side Gated)
  * Prohibits self-elevation and requires verified permissions.
  */
-app.post('/api/admin/users/update-role', (req, res) => {
+app.post('/api/admin/users/update-role', requireRole(['super_admin', 'admin']), (req, res) => {
   const {
     targetUserId,
     newRole,
@@ -925,7 +947,7 @@ app.post('/api/admin/users/update-role', (req, res) => {
 /**
  * Delete user profile
  */
-app.delete('/api/admin/users/:id', (req, res) => {
+app.delete('/api/admin/users/:id', requireRole(['super_admin', 'admin']), (req, res) => {
   const { id } = req.params;
   const index = inMemoryUsers.findIndex(
     (u) =>
@@ -1192,7 +1214,7 @@ app.get('/api/admin/qr-codes', async (req, res) => {
 /**
  * Create a new QR code (Dynamic or Static) — Persists to urBackend MongoDB
  */
-app.post('/api/admin/qr-codes', async (req, res) => {
+app.post('/api/admin/qr-codes', requireRole(['super_admin', 'admin', 'manager']), async (req, res) => {
   const {
     name,
     category,
@@ -1318,7 +1340,7 @@ app.post('/api/admin/qr-codes', async (req, res) => {
 /**
  * Update QR code (Destination URL, name, status, department)
  */
-app.put('/api/admin/qr-codes/:id', async (req, res) => {
+app.put('/api/admin/qr-codes/:id', requireRole(['super_admin', 'admin', 'manager']), async (req, res) => {
   const { id } = req.params;
   const { name, destinationUrl, status, departmentId } = req.body;
 
@@ -1352,7 +1374,7 @@ app.put('/api/admin/qr-codes/:id', async (req, res) => {
 /**
  * Restore soft-deleted QR code
  */
-app.post('/api/admin/qr-codes/:id/restore', async (req, res) => {
+app.post('/api/admin/qr-codes/:id/restore', requireRole(['super_admin', 'admin', 'manager']), async (req, res) => {
   const { id } = req.params;
 
   if (URBACKEND_SECRET_KEY && URBACKEND_SECRET_KEY.startsWith('sk_live_')) {
@@ -1377,7 +1399,7 @@ app.post('/api/admin/qr-codes/:id/restore', async (req, res) => {
 /**
  * Delete QR code (Soft-delete or Permanent delete)
  */
-app.delete('/api/admin/qr-codes/:id', async (req, res) => {
+app.delete('/api/admin/qr-codes/:id', requireRole(['super_admin', 'admin', 'manager']), async (req, res) => {
   const { id } = req.params;
   const isPermanent = req.query.permanent === 'true';
 

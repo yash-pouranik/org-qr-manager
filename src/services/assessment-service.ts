@@ -1,4 +1,4 @@
-import { apiUrl } from '@/lib/api-client'
+import { apiFetch, apiUrl } from '@/lib/api-client'
 
 export type QuestionType = 'mcq_single' | 'mcq_multiple' | 'short_text' | 'long_text'
 
@@ -117,14 +117,14 @@ export const assessmentService = {
     const q = new URLSearchParams()
     if (params?.departmentId && params.departmentId !== 'all') q.set('departmentId', params.departmentId)
     if (params?.status && params.status !== 'all') q.set('status', params.status)
-    const res = await fetch(apiUrl(`/api/admin/assessments${q.toString() ? `?${q.toString()}` : ''}`))
+    const res = await apiFetch(`/api/admin/assessments${q.toString() ? `?${q.toString()}` : ''}`)
     const json = await res.json()
     if (!res.ok || !json.success) throw new Error(json.error || 'Failed to load assessments')
     return json.data || []
   },
 
   async getById(id: string): Promise<AssessmentItem> {
-    const res = await fetch(apiUrl(`/api/admin/assessments/${id}`))
+    const res = await apiFetch(`/api/admin/assessments/${id}`)
     const json = await res.json()
     if (!res.ok || !json.success) throw new Error(json.error || 'Assessment not found')
     return json.data
@@ -143,7 +143,7 @@ export const assessmentService = {
       shuffle_questions: boolean
     }
   }): Promise<AssessmentItem> {
-    const res = await fetch(apiUrl('/api/admin/assessments'), {
+    const res = await apiFetch('/api/admin/assessments', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(input),
@@ -154,7 +154,7 @@ export const assessmentService = {
   },
 
   async update(id: string, input: Partial<AssessmentItem>): Promise<AssessmentItem> {
-    const res = await fetch(apiUrl(`/api/admin/assessments/${id}`), {
+    const res = await apiFetch(`/api/admin/assessments/${id}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(input),
@@ -165,7 +165,7 @@ export const assessmentService = {
   },
 
   async extendEndAt(id: string, endAtIso: string): Promise<{ end_at: string }> {
-    const res = await fetch(apiUrl(`/api/admin/assessments/${id}/extend`), {
+    const res = await apiFetch(`/api/admin/assessments/${id}/extend`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ end_at: endAtIso }),
@@ -176,20 +176,20 @@ export const assessmentService = {
   },
 
   async remove(id: string): Promise<void> {
-    const res = await fetch(apiUrl(`/api/admin/assessments/${id}`), { method: 'DELETE' })
+    const res = await apiFetch(`/api/admin/assessments/${id}`, { method: 'DELETE' })
     const json = await res.json()
     if (!res.ok || !json.success) throw new Error(json.error || 'Failed to delete assessment')
   },
 
   async getQuestions(id: string): Promise<AssessmentQuestionItem[]> {
-    const res = await fetch(apiUrl(`/api/admin/assessments/${id}/questions`))
+    const res = await apiFetch(`/api/admin/assessments/${id}/questions`)
     const json = await res.json()
     if (!res.ok || !json.success) throw new Error(json.error || 'Failed to load questions')
     return json.data || []
   },
 
   async saveQuestions(id: string, questions: AssessmentQuestionItem[]): Promise<AssessmentQuestionItem[]> {
-    const res = await fetch(apiUrl(`/api/admin/assessments/${id}/questions`), {
+    const res = await apiFetch(`/api/admin/assessments/${id}/questions`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ questions }),
@@ -200,7 +200,7 @@ export const assessmentService = {
   },
 
   async getParticipants(id: string): Promise<ParticipantItem[]> {
-    const res = await fetch(apiUrl(`/api/admin/assessments/${id}/participants`))
+    const res = await apiFetch(`/api/admin/assessments/${id}/participants`)
     const json = await res.json()
     if (!res.ok || !json.success) throw new Error(json.error || 'Failed to load participants')
     return json.data || []
@@ -216,7 +216,7 @@ export const assessmentService = {
     queuedEmailCount?: number
     rejected: Array<{ row: number; name: string; phone?: string; email?: string; reason: string }>
   }> {
-    const res = await fetch(apiUrl(`/api/admin/assessments/${id}/participants/import`), {
+    const res = await apiFetch(`/api/admin/assessments/${id}/participants/import`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ participants, sendEmails }),
@@ -230,7 +230,7 @@ export const assessmentService = {
     queuedCount: number
     status: { pending: number; sent: number; failed: number; isProcessing: boolean }
   }> {
-    const res = await fetch(apiUrl(`/api/admin/assessments/${id}/participants/send-invites`), {
+    const res = await apiFetch(`/api/admin/assessments/${id}/participants/send-invites`, {
       method: 'POST',
     })
     const json = await res.json()
@@ -244,7 +244,7 @@ export const assessmentService = {
     failed: number
     isProcessing: boolean
   }> {
-    const res = await fetch(apiUrl(`/api/admin/assessments/${id}/email-status`))
+    const res = await apiFetch(`/api/admin/assessments/${id}/email-status`)
     const json = await res.json()
     if (!res.ok || !json.success) throw new Error(json.error || 'Failed to fetch email status')
     return json.data
@@ -260,7 +260,7 @@ export const assessmentService = {
   },
 
   async getSubmissions(id: string): Promise<SubmissionItem[]> {
-    const res = await fetch(apiUrl(`/api/admin/assessments/${id}/submissions`))
+    const res = await apiFetch(`/api/admin/assessments/${id}/submissions`)
     const json = await res.json()
     if (!res.ok || !json.success) throw new Error(json.error || 'Failed to load submissions')
     return json.data || []
@@ -268,6 +268,22 @@ export const assessmentService = {
 
   exportCsvUrl(id: string): string {
     return apiUrl(`/api/admin/assessments/${id}/export`)
+  },
+
+  async downloadExportCsv(id: string): Promise<void> {
+    const res = await apiFetch(`/api/admin/assessments/${id}/export`)
+    if (!res.ok) {
+      throw new Error('Failed to export CSV')
+    }
+    const blob = await res.blob()
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `assessment-${id}-results.csv`
+    document.body.appendChild(a)
+    a.click()
+    a.remove()
+    URL.revokeObjectURL(url)
   },
 
   async generateQuestionsWithAI(
@@ -294,7 +310,7 @@ export const assessmentService = {
       options: Array<{ text: string; is_correct: boolean }>
     }>
   > {
-    const res = await fetch(apiUrl(`/api/admin/assessments/${id}/ai/generate-questions`), {
+    const res = await apiFetch(`/api/admin/assessments/${id}/ai/generate-questions`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
@@ -311,7 +327,7 @@ export const assessmentService = {
     queuedCount: number
     status: { pending: number; graded: number; failed: number; isProcessing: boolean }
   }> {
-    const res = await fetch(apiUrl(`/api/admin/assessments/${id}/ai/grade-pending`), {
+    const res = await apiFetch(`/api/admin/assessments/${id}/ai/grade-pending`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ forceRegrade }),
@@ -328,7 +344,7 @@ export const assessmentService = {
     isProcessing: boolean
     configured: boolean
   }> {
-    const res = await fetch(apiUrl(`/api/admin/assessments/${id}/ai/grading-status`))
+    const res = await apiFetch(`/api/admin/assessments/${id}/ai/grading-status`)
     const json = await res.json()
     if (!res.ok || !json.success) throw new Error(json.error || 'Failed to get AI grading status')
     return json.data

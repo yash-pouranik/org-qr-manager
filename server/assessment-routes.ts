@@ -17,6 +17,7 @@ import {
 import { assessmentEmailQueue } from './email-queue'
 import { aiGradingQueue } from './ai-grading-queue'
 import { generateAssessmentQuestionsWithAI, hasOpenAiKey } from './ai-service'
+import { requireRole } from './auth-middleware'
 
 interface RegisterAssessmentDeps {
   app: express.Express
@@ -212,7 +213,7 @@ export function registerAssessmentRoutes({
     }
   })
 
-  app.post('/api/admin/assessments', async (req, res) => {
+  app.post('/api/admin/assessments', requireRole(['super_admin', 'admin', 'manager']), async (req, res) => {
     try {
       const {
         title,
@@ -341,7 +342,7 @@ export function registerAssessmentRoutes({
     }
   })
 
-  app.put('/api/admin/assessments/:id', async (req, res) => {
+  app.put('/api/admin/assessments/:id', requireRole(['super_admin', 'admin', 'manager']), async (req, res) => {
     try {
       const { id } = req.params
       const { title, description, status, settings } = req.body
@@ -373,7 +374,7 @@ export function registerAssessmentRoutes({
   })
 
   // Test-day Live Extend end_at
-  app.patch('/api/admin/assessments/:id/extend', async (req, res) => {
+  app.patch('/api/admin/assessments/:id/extend', requireRole(['super_admin', 'admin', 'manager']), async (req, res) => {
     try {
       const { id } = req.params
       const { end_at } = req.body
@@ -402,7 +403,7 @@ export function registerAssessmentRoutes({
     }
   })
 
-  app.delete('/api/admin/assessments/:id', async (req, res) => {
+  app.delete('/api/admin/assessments/:id', requireRole(['super_admin', 'admin', 'manager']), async (req, res) => {
     try {
       const { id } = req.params
       const all = await dbGetAll('assessments')
@@ -425,7 +426,7 @@ export function registerAssessmentRoutes({
     }
   })
 
-  app.put('/api/admin/assessments/:id/questions', async (req, res) => {
+  app.put('/api/admin/assessments/:id/questions', requireRole(['super_admin', 'admin', 'manager']), async (req, res) => {
     try {
       const { id } = req.params
       const { questions } = req.body
@@ -513,7 +514,7 @@ export function registerAssessmentRoutes({
     }
   })
 
-  app.post('/api/admin/assessments/:id/participants/import', async (req, res) => {
+  app.post('/api/admin/assessments/:id/participants/import', requireRole(['super_admin', 'admin', 'manager']), async (req, res) => {
     try {
       const { id } = req.params
       const { participants, sendEmails = true } = req.body
@@ -652,7 +653,7 @@ export function registerAssessmentRoutes({
   })
 
   // Manual Trigger: Enqueue Invite Emails for Participants with Email
-  app.post('/api/admin/assessments/:id/participants/send-invites', async (req, res) => {
+  app.post('/api/admin/assessments/:id/participants/send-invites', requireRole(['super_admin', 'admin', 'manager']), async (req, res) => {
     try {
       const { id } = req.params
       const allAssessments = await dbGetAll('assessments')
@@ -718,7 +719,7 @@ export function registerAssessmentRoutes({
   })
 
   // Test-Day Op: Reset Participant Attempt
-  app.post('/api/admin/assessments/:id/participants/:participantId/reset', async (req, res) => {
+  app.post('/api/admin/assessments/:id/participants/:participantId/reset', requireRole(['super_admin', 'admin', 'manager']), async (req, res) => {
     try {
       const { id, participantId } = req.params
       await dbPatch('assessment_participants', participantId, {
@@ -769,7 +770,7 @@ export function registerAssessmentRoutes({
   })
 
   // AI Test Generator (OpenAI gpt-6-luna)
-  app.post('/api/admin/assessments/:id/ai/generate-questions', async (req, res) => {
+  app.post('/api/admin/assessments/:id/ai/generate-questions', requireRole(['super_admin', 'admin', 'manager']), async (req, res) => {
     try {
       if (!hasOpenAiKey()) {
         return res.status(400).json({
@@ -819,7 +820,7 @@ export function registerAssessmentRoutes({
   })
 
   // AI Grading Queue Trigger (LLM-as-a-Judge for short_text & long_text)
-  app.post('/api/admin/assessments/:id/ai/grade-pending', async (req, res) => {
+  app.post('/api/admin/assessments/:id/ai/grade-pending', requireRole(['super_admin', 'admin', 'manager']), async (req, res) => {
     try {
       if (!hasOpenAiKey()) {
         return res.status(400).json({
@@ -878,7 +879,7 @@ export function registerAssessmentRoutes({
   })
 
   // Manual Score Override for individual submission answers
-  app.patch('/api/admin/assessments/:id/submissions/:subId/grade', async (req, res) => {
+  app.patch('/api/admin/assessments/:id/submissions/:subId/grade', requireRole(['super_admin', 'admin', 'manager']), async (req, res) => {
     try {
       const { id, subId } = req.params
       const { grades } = req.body || {}

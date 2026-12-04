@@ -217,6 +217,12 @@ export function PublicAssessmentRunner() {
     init()
   }, [slug, storageKey, switchStorageKey, applyQuestionPayload, handleFinalSubmit])
 
+  useEffect(() => {
+    if (meta?.title) {
+      document.title = `${meta.title} | Assessment`
+    }
+  }, [meta?.title])
+
   // Persist draft answer locally on change
   useEffect(() => {
     if (!question) return

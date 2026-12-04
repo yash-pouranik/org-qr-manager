@@ -1,4 +1,4 @@
-import { apiUrl } from '@/lib/api-client'
+import { apiFetch, apiUrl } from '@/lib/api-client'
 
 export interface QrCodeItem {
   id: string
@@ -97,7 +97,7 @@ export const qrService = {
   },
 
   async create(input: CreateQrInput): Promise<QrCodeItem> {
-    const res = await fetch(apiUrl('/api/admin/qr-codes'), {
+    const res = await apiFetch('/api/admin/qr-codes', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(input),
@@ -133,7 +133,7 @@ export const qrService = {
   },
 
   async update(id: string, input: UpdateQrInput): Promise<QrCodeItem> {
-    const res = await fetch(apiUrl(`/api/admin/qr-codes/${id}`), {
+    const res = await apiFetch(`/api/admin/qr-codes/${id}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(input),
@@ -169,7 +169,7 @@ export const qrService = {
   },
 
   async restore(id: string): Promise<void> {
-    const res = await fetch(apiUrl(`/api/admin/qr-codes/${id}/restore`), {
+    const res = await apiFetch(`/api/admin/qr-codes/${id}/restore`, {
       method: 'POST',
     })
 
@@ -180,7 +180,7 @@ export const qrService = {
   },
 
   async delete(id: string, permanent = false): Promise<void> {
-    const res = await fetch(apiUrl(`/api/admin/qr-codes/${id}${permanent ? '?permanent=true' : ''}`), {
+    const res = await apiFetch(`/api/admin/qr-codes/${id}${permanent ? '?permanent=true' : ''}`, {
       method: 'DELETE',
     })
 

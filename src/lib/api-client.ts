@@ -78,6 +78,38 @@ export function apiUrl(endpoint: string): string {
   return fullUrl
 }
 
+export function getAuthToken(): string {
+  if (typeof window === 'undefined') return ''
+  return localStorage.getItem('ub_auth_token') || ''
+}
+
+/**
+ * Authenticated fetch wrapper for /api/admin/* and protected endpoints.
+ * Automatically attaches `Authorization: Bearer <ub_auth_token>`.
+ */
+export async function apiFetch(endpoint: string, init: RequestInit = {}): Promise<Response> {
+  const token = getAuthToken()
+  const headers = new Headers(init.headers)
+  if (token && !headers.has('Authorization')) {
+    headers.set('Authorization', `Bearer ${token}`)
+  }
+
+  const res = await fetch(apiUrl(endpoint), {
+    ...init,
+    headers,
+  })
+
+  if (res.status === 401 && typeof window !== 'undefined' && endpoint.startsWith('/api/admin')) {
+    localStorage.removeItem('org_user_profile')
+    if (!window.location.pathname.startsWith('/sign-in')) {
+      const redirectParam = encodeURIComponent(window.location.pathname + window.location.search)
+      window.location.replace(`/sign-in?redirect=${redirectParam}`)
+    }
+  }
+
+  return res
+}
+
 /**
  * Resolves the public dynamic redirect base URL (where /r/:shortCode lives)
  */
