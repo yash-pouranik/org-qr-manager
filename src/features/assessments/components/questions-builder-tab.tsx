@@ -145,7 +145,15 @@ export function QuestionsBuilderTab({
 
     try {
       setIsSaving(true)
-      await assessmentService.saveQuestions(assessment.id, questions)
+      const cleanedQuestions = questions.map((q, idx) => ({
+        ...q,
+        order_index: idx,
+        options:
+          q.question_type === 'short_text' || q.question_type === 'long_text'
+            ? []
+            : q.options,
+      }))
+      await assessmentService.saveQuestions(assessment.id, cleanedQuestions)
       toast.success('Questions saved successfully!')
       onSaved()
     } catch (err: any) {
@@ -215,7 +223,20 @@ export function QuestionsBuilderTab({
                     <div className='flex flex-wrap items-center gap-2'>
                       <Select
                         value={q.question_type}
-                        onValueChange={(val: QuestionType) => updateQuestion(qIdx, { question_type: val })}
+                        onValueChange={(val: QuestionType) => {
+                          const isText = val === 'short_text' || val === 'long_text'
+                          updateQuestion(qIdx, {
+                            question_type: val,
+                            options: isText
+                              ? []
+                              : q.options.length >= 2
+                                ? q.options
+                                : [
+                                    { id: `opt_${Date.now()}_1`, text: '', is_correct: true },
+                                    { id: `opt_${Date.now()}_2`, text: '', is_correct: false },
+                                  ],
+                          })
+                        }}
                         disabled={isLocked}
                       >
                         <SelectTrigger className='h-8 w-[150px] text-xs'>

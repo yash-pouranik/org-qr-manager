@@ -443,20 +443,25 @@ export function registerAssessmentRoutes({
         const q = questions[idx]
         const pts = Math.max(0, Number(q.points || 1))
         totalPoints += pts
+        const qType = q.question_type || 'mcq_single'
+        const isTextType = qType === 'short_text' || qType === 'long_text'
         const doc = {
           assessment_id: id,
           order_index: idx,
-          question_type: q.question_type || 'mcq_single',
+          question_type: qType,
           question_text: String(q.question_text || '').trim(),
           time_limit_seconds: Math.max(0, Number(q.time_limit_seconds || 0)),
           points: pts,
-          options: Array.isArray(q.options)
-            ? q.options.map((o: any, oIdx: number) => ({
-                id: String(o.id || `opt_${idx}_${oIdx}_${Date.now()}`),
-                text: String(o.text || '').trim(),
-                is_correct: Boolean(o.is_correct),
-              }))
-            : [],
+          options:
+            !isTextType && Array.isArray(q.options)
+              ? q.options
+                  .filter((o: any) => String(o.text || '').trim().length > 0)
+                  .map((o: any, oIdx: number) => ({
+                    id: String(o.id || `opt_${idx}_${oIdx}_${Date.now()}`),
+                    text: String(o.text || '').trim(),
+                    is_correct: Boolean(o.is_correct),
+                  }))
+              : [],
         }
         const inserted = await dbInsert('assessment_questions', doc)
         savedQuestions.push({ ...doc, id: safeId(inserted) })
