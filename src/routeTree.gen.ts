@@ -27,6 +27,7 @@ import { Route as authForgotPasswordRouteImport } from './routes/(auth)/forgot-p
 import { Route as AuthenticatedSettingsRouteRouteImport } from './routes/_authenticated/settings/route'
 import { Route as AuthenticatedUsersIndexRouteImport } from './routes/_authenticated/users/index'
 import { Route as AuthenticatedSettingsIndexRouteImport } from './routes/_authenticated/settings/index'
+import { Route as AuthenticatedQrIndexRouteImport } from './routes/_authenticated/qr/index'
 import { Route as AuthenticatedQrCodesIndexRouteImport } from './routes/_authenticated/qr-codes/index'
 import { Route as AuthenticatedHelpIndexRouteImport } from './routes/_authenticated/help/index'
 import { Route as AuthenticatedHelpCenterIndexRouteImport } from './routes/_authenticated/help-center/index'
@@ -131,6 +132,11 @@ const AuthenticatedSettingsIndexRoute =
     path: '/',
     getParentRoute: () => AuthenticatedSettingsRouteRoute,
   } as any)
+const AuthenticatedQrIndexRoute = AuthenticatedQrIndexRouteImport.update({
+  id: '/qr/',
+  path: '/qr/',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedQrCodesIndexRoute =
   AuthenticatedQrCodesIndexRouteImport.update({
     id: '/qr-codes/',
@@ -230,6 +236,7 @@ export interface FileRoutesByFullPath {
   '/help-center/': typeof AuthenticatedHelpCenterIndexRoute
   '/help/': typeof AuthenticatedHelpIndexRoute
   '/qr-codes/': typeof AuthenticatedQrCodesIndexRoute
+  '/qr/': typeof AuthenticatedQrIndexRoute
   '/settings/': typeof AuthenticatedSettingsIndexRoute
   '/users/': typeof AuthenticatedUsersIndexRoute
   '/assessments/$id/manage': typeof AuthenticatedAssessmentsIdManageRoute
@@ -260,6 +267,7 @@ export interface FileRoutesByTo {
   '/help-center': typeof AuthenticatedHelpCenterIndexRoute
   '/help': typeof AuthenticatedHelpIndexRoute
   '/qr-codes': typeof AuthenticatedQrCodesIndexRoute
+  '/qr': typeof AuthenticatedQrIndexRoute
   '/settings': typeof AuthenticatedSettingsIndexRoute
   '/users': typeof AuthenticatedUsersIndexRoute
   '/assessments/$id/manage': typeof AuthenticatedAssessmentsIdManageRoute
@@ -293,6 +301,7 @@ export interface FileRoutesById {
   '/_authenticated/help-center/': typeof AuthenticatedHelpCenterIndexRoute
   '/_authenticated/help/': typeof AuthenticatedHelpIndexRoute
   '/_authenticated/qr-codes/': typeof AuthenticatedQrCodesIndexRoute
+  '/_authenticated/qr/': typeof AuthenticatedQrIndexRoute
   '/_authenticated/settings/': typeof AuthenticatedSettingsIndexRoute
   '/_authenticated/users/': typeof AuthenticatedUsersIndexRoute
   '/_authenticated/assessments/$id/manage': typeof AuthenticatedAssessmentsIdManageRoute
@@ -326,6 +335,7 @@ export interface FileRouteTypes {
     | '/help-center/'
     | '/help/'
     | '/qr-codes/'
+    | '/qr/'
     | '/settings/'
     | '/users/'
     | '/assessments/$id/manage'
@@ -356,6 +366,7 @@ export interface FileRouteTypes {
     | '/help-center'
     | '/help'
     | '/qr-codes'
+    | '/qr'
     | '/settings'
     | '/users'
     | '/assessments/$id/manage'
@@ -388,6 +399,7 @@ export interface FileRouteTypes {
     | '/_authenticated/help-center/'
     | '/_authenticated/help/'
     | '/_authenticated/qr-codes/'
+    | '/_authenticated/qr/'
     | '/_authenticated/settings/'
     | '/_authenticated/users/'
     | '/_authenticated/assessments/$id/manage'
@@ -538,6 +550,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedSettingsIndexRouteImport
       parentRoute: typeof AuthenticatedSettingsRouteRoute
     }
+    '/_authenticated/qr/': {
+      id: '/_authenticated/qr/'
+      path: '/qr'
+      fullPath: '/qr/'
+      preLoaderRoute: typeof AuthenticatedQrIndexRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/qr-codes/': {
       id: '/_authenticated/qr-codes/'
       path: '/qr-codes'
@@ -655,6 +674,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedHelpCenterIndexRoute: typeof AuthenticatedHelpCenterIndexRoute
   AuthenticatedHelpIndexRoute: typeof AuthenticatedHelpIndexRoute
   AuthenticatedQrCodesIndexRoute: typeof AuthenticatedQrCodesIndexRoute
+  AuthenticatedQrIndexRoute: typeof AuthenticatedQrIndexRoute
   AuthenticatedUsersIndexRoute: typeof AuthenticatedUsersIndexRoute
   AuthenticatedAssessmentsIdManageRoute: typeof AuthenticatedAssessmentsIdManageRoute
 }
@@ -671,6 +691,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedHelpCenterIndexRoute: AuthenticatedHelpCenterIndexRoute,
   AuthenticatedHelpIndexRoute: AuthenticatedHelpIndexRoute,
   AuthenticatedQrCodesIndexRoute: AuthenticatedQrCodesIndexRoute,
+  AuthenticatedQrIndexRoute: AuthenticatedQrIndexRoute,
   AuthenticatedUsersIndexRoute: AuthenticatedUsersIndexRoute,
   AuthenticatedAssessmentsIdManageRoute: AuthenticatedAssessmentsIdManageRoute,
 }

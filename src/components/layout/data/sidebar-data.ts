@@ -7,118 +7,120 @@ import {
   BarChart3,
   Settings,
   ClipboardCheck,
-  ShieldCheck,
-  Building,
-  HeartHandshake,
-  Calendar,
-  Utensils,
-  BookOpen,
+  PlusCircle,
+  LayoutGrid,
+  LifeBuoy,
 } from 'lucide-react'
-import { type SidebarData } from '../types'
+import { type NavGroup } from '../types'
 
-export const sidebarData: SidebarData = {
+export const hubNavGroups: NavGroup[] = [
+  {
+    title: 'Tools Hub',
+    items: [
+      {
+        title: 'All Tools',
+        url: '/',
+        icon: LayoutGrid,
+      },
+      {
+        title: 'QR Management',
+        url: '/qr',
+        icon: QrCode,
+      },
+      {
+        title: 'Assessment Portal',
+        url: '/assessments',
+        icon: ClipboardCheck,
+      },
+    ],
+  },
+]
+
+export const qrNavGroups: NavGroup[] = [
+  {
+    title: 'QR Operations',
+    items: [
+      {
+        title: 'QR Overview',
+        url: '/qr',
+        icon: LayoutDashboard,
+      },
+      {
+        title: 'QR Directory',
+        url: '/qr-codes',
+        icon: QrCode,
+      },
+      {
+        title: 'QR Generator',
+        url: '/qr-codes/create',
+        icon: Sparkles,
+      },
+      {
+        title: 'Scan Analytics',
+        url: '/analytics',
+        icon: BarChart3,
+      },
+    ],
+  },
+]
+
+export const assessmentNavGroups: NavGroup[] = [
+  {
+    title: 'Assessments',
+    items: [
+      {
+        title: 'All Assessments',
+        url: '/assessments',
+        icon: ClipboardCheck,
+      },
+      {
+        title: 'Create Assessment',
+        url: '/assessments/create',
+        icon: PlusCircle,
+      },
+    ],
+  },
+]
+
+export const sharedNavGroups: NavGroup[] = [
+  {
+    title: 'Organization & Access',
+    items: [
+      {
+        title: 'Departments',
+        url: '/departments',
+        icon: Building2,
+      },
+      {
+        title: 'User Management',
+        url: '/users',
+        icon: Users,
+      },
+    ],
+  },
+  {
+    title: 'Preferences',
+    items: [
+      {
+        title: 'Settings',
+        url: '/settings',
+        icon: Settings,
+      },
+      {
+        title: 'Help & Support',
+        url: '/help',
+        icon: LifeBuoy,
+      },
+    ],
+  },
+]
+
+export const sidebarData = {
   user: {
     name: 'Administrator',
     email: 'admin@organization.local',
     avatar: '/images/favicon.png',
   },
-  teams: [
-    {
-      name: 'All Departments',
-      logo: Building,
-      plan: 'Organization-wide',
-    },
-    {
-      name: 'Donations & Seva',
-      logo: HeartHandshake,
-      plan: '12 QR Codes',
-    },
-    {
-      name: 'Events & Festivals',
-      logo: Calendar,
-      plan: '8 QR Codes',
-    },
-    {
-      name: 'Kitchen & Prasadam',
-      logo: Utensils,
-      plan: '6 QR Codes',
-    },
-    {
-      name: 'Book Distribution',
-      logo: BookOpen,
-      plan: '15 QR Codes',
-    },
-    {
-      name: 'Administration',
-      logo: ShieldCheck,
-      plan: '4 QR Codes',
-    },
-  ],
-  navGroups: [
-    {
-      title: 'QR Operations',
-      items: [
-        {
-          title: 'Overview',
-          url: '/',
-          icon: LayoutDashboard,
-        },
-        {
-          title: 'QR Directory',
-          url: '/qr-codes',
-          icon: QrCode,
-        },
-        {
-          title: 'QR Generator',
-          url: '/qr-codes/create',
-          icon: Sparkles,
-        },
-      ],
-    },
-    {
-      title: 'Assessments',
-      items: [
-        {
-          title: 'Assessments',
-          url: '/assessments',
-          icon: ClipboardCheck,
-        },
-      ],
-    },
-    {
-      title: 'Organization & Access',
-      items: [
-        {
-          title: 'Departments',
-          url: '/departments',
-          icon: Building2,
-        },
-        {
-          title: 'User Management',
-          url: '/users',
-          icon: Users,
-        },
-      ],
-    },
-    {
-      title: 'Analytics',
-      items: [
-        {
-          title: 'Scan Analytics',
-          url: '/analytics',
-          icon: BarChart3,
-        },
-      ],
-    },
-    {
-      title: 'Preferences',
-      items: [
-        {
-          title: 'Settings',
-          url: '/settings',
-          icon: Settings,
-        },
-      ],
-    },
-  ],
+  teams: [],
+  navGroups: [...qrNavGroups, ...assessmentNavGroups, ...sharedNavGroups],
 }
