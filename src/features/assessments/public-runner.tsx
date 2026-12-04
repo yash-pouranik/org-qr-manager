@@ -146,7 +146,6 @@ export function PublicAssessmentRunner() {
 
     const recordSwitch = () => {
       const now = Date.now()
-      // Debounce 800ms so blur + visibilitychange don't double-count a single app switch
       if (now - lastSwitchAtRef.current < 800) return
       lastSwitchAtRef.current = now
 
@@ -337,19 +336,19 @@ export function PublicAssessmentRunner() {
   const perQuestionTimerLabel =
     meta?.min_question_seconds && meta?.max_question_seconds
       ? meta.min_question_seconds === meta.max_question_seconds
-        ? `${meta.min_question_seconds} seconds per question`
-        : `${meta.min_question_seconds}–${meta.max_question_seconds} seconds per question`
+        ? `${meta.min_question_seconds} sec / question`
+        : `${meta.min_question_seconds}–${meta.max_question_seconds} sec / question`
       : 'Per-question server timer'
 
-  const gradientBg =
-    'min-h-screen bg-gradient-to-br from-emerald-950 via-slate-900 to-amber-950/90 text-slate-50 py-8 px-4 flex flex-col items-center justify-center'
+  const brightGradientBg =
+    'min-h-screen bg-gradient-to-br from-emerald-100 via-amber-50 to-orange-100 text-stone-900 py-8 px-4 flex flex-col items-center justify-center'
 
   if (statusLoading) {
     return (
-      <div className={gradientBg}>
+      <div className={brightGradientBg}>
         <div className='text-center space-y-3'>
-          <div className='size-9 animate-spin rounded-full border-2 border-amber-400 border-t-transparent mx-auto' />
-          <p className='text-xs text-slate-300'>Loading Assessment...</p>
+          <div className='size-9 animate-spin rounded-full border-2 border-emerald-700 border-t-transparent mx-auto' />
+          <p className='text-xs font-medium text-emerald-900'>Loading Assessment...</p>
         </div>
       </div>
     )
@@ -357,12 +356,12 @@ export function PublicAssessmentRunner() {
 
   if (statusError || !meta) {
     return (
-      <div className={gradientBg}>
-        <Card className='w-full max-w-md text-center bg-slate-900/80 border-slate-800 text-slate-100 backdrop-blur-md'>
+      <div className={brightGradientBg}>
+        <Card className='w-full max-w-md text-center bg-white/95 border-red-200 text-stone-900 shadow-xl'>
           <CardHeader>
-            <AlertTriangle className='mx-auto size-10 text-red-400 mb-2' />
+            <AlertTriangle className='mx-auto size-10 text-red-600 mb-2' />
             <CardTitle>Assessment Unavailable</CardTitle>
-            <CardDescription className='text-slate-300'>
+            <CardDescription className='text-stone-600'>
               {statusError || 'Invalid assessment link.'}
             </CardDescription>
           </CardHeader>
@@ -373,14 +372,14 @@ export function PublicAssessmentRunner() {
 
   if (isCompleted) {
     return (
-      <div className={gradientBg}>
-        <Card className='w-full max-w-md text-center bg-slate-900/85 border-emerald-500/40 text-slate-100 shadow-2xl backdrop-blur-md'>
+      <div className={brightGradientBg}>
+        <Card className='w-full max-w-md text-center bg-white/95 border-emerald-300 text-stone-900 shadow-xl'>
           <CardHeader className='space-y-3'>
-            <div className='mx-auto flex size-14 items-center justify-center rounded-full bg-emerald-500/20 text-emerald-400'>
+            <div className='mx-auto flex size-14 items-center justify-center rounded-full bg-emerald-100 text-emerald-700'>
               <CheckCircle2 className='size-8' />
             </div>
-            <CardTitle className='text-2xl text-white'>Assessment Submitted!</CardTitle>
-            <CardDescription className='text-sm text-slate-300 leading-relaxed pt-1'>
+            <CardTitle className='text-2xl text-emerald-950'>Assessment Submitted!</CardTitle>
+            <CardDescription className='text-sm text-stone-600 leading-relaxed pt-1'>
               {completionMessage}
             </CardDescription>
           </CardHeader>
@@ -390,19 +389,19 @@ export function PublicAssessmentRunner() {
   }
 
   return (
-    <div className={gradientBg}>
+    <div className={brightGradientBg}>
       <div className='w-full max-w-2xl space-y-5'>
         {/* Top Portal Header */}
         <div className='text-center space-y-2'>
-          <div className='inline-flex items-center gap-1.5 rounded-full border border-amber-400/30 bg-amber-500/10 px-3.5 py-1 text-xs font-semibold text-amber-300'>
-            <Sparkles className='size-3.5 text-amber-400' />
+          <div className='inline-flex items-center gap-1.5 rounded-full border border-amber-400/60 bg-white/80 px-3.5 py-1 text-xs font-semibold text-amber-800 shadow-xs'>
+            <Sparkles className='size-3.5 text-amber-500' />
             <span>Organization Assessment Portal</span>
           </div>
-          <h1 className='text-2xl sm:text-3xl font-bold tracking-tight text-white'>
+          <h1 className='text-2xl sm:text-3xl font-bold tracking-tight text-emerald-950'>
             {meta.title}
           </h1>
           {!question && meta.description && (
-            <p className='text-sm text-slate-300 max-w-lg mx-auto'>{meta.description}</p>
+            <p className='text-sm text-stone-700 max-w-lg mx-auto'>{meta.description}</p>
           )}
         </div>
 
@@ -411,15 +410,15 @@ export function PublicAssessmentRunner() {
           (meta.window_status === 'upcoming' ||
             meta.window_status === 'draft' ||
             meta.window_status === 'paused') && (
-            <Card className='text-center bg-slate-900/80 border-slate-800 text-slate-100 backdrop-blur-md shadow-xl'>
+            <Card className='text-center bg-white/95 border-amber-200 text-stone-900 shadow-xl'>
               <CardHeader>
-                <Lock className='mx-auto size-10 text-amber-400 mb-2' />
-                <CardTitle className='text-lg text-white'>
+                <Lock className='mx-auto size-10 text-amber-600 mb-2' />
+                <CardTitle className='text-lg text-emerald-950'>
                   {meta.window_status === 'paused'
                     ? 'Assessment Paused'
                     : 'Assessment Not Yet Open'}
                 </CardTitle>
-                <CardDescription className='text-slate-300'>
+                <CardDescription className='text-stone-600'>
                   {meta.window_status === 'draft'
                     ? 'This assessment is currently in draft mode.'
                     : meta.window_status === 'paused'
@@ -431,11 +430,11 @@ export function PublicAssessmentRunner() {
           )}
 
         {!question && meta.window_status === 'closed' && (
-          <Card className='text-center bg-slate-900/80 border-slate-800 text-slate-100 backdrop-blur-md shadow-xl'>
+          <Card className='text-center bg-white/95 border-red-200 text-stone-900 shadow-xl'>
             <CardHeader>
-              <Lock className='mx-auto size-10 text-red-400 mb-2' />
-              <CardTitle className='text-lg text-white'>Assessment Window Closed</CardTitle>
-              <CardDescription className='text-slate-300'>
+              <Lock className='mx-auto size-10 text-red-600 mb-2' />
+              <CardTitle className='text-lg text-stone-900'>Assessment Window Closed</CardTitle>
+              <CardDescription className='text-stone-600'>
                 The entry window ended on {new Date(meta.end_at).toLocaleString()}.
               </CardDescription>
             </CardHeader>
@@ -444,10 +443,12 @@ export function PublicAssessmentRunner() {
 
         {/* Instructions + Phone/Email Verification Gate */}
         {!question && meta.window_status === 'live' && (
-          <Card className='bg-slate-900/85 border-slate-700/80 text-slate-100 shadow-2xl backdrop-blur-md'>
-            <CardHeader className='border-b border-slate-800 pb-4'>
-              <CardTitle className='text-lg text-white'>Test Instructions &amp; Rules</CardTitle>
-              <CardDescription className='text-xs text-slate-300'>
+          <Card className='bg-white/95 border-emerald-200/80 text-stone-900 shadow-xl'>
+            <CardHeader className='border-b border-emerald-100 pb-4'>
+              <CardTitle className='text-lg text-emerald-950'>
+                Test Instructions &amp; Rules
+              </CardTitle>
+              <CardDescription className='text-xs text-stone-600'>
                 Please read all instructions carefully before clicking Start Test.
               </CardDescription>
             </CardHeader>
@@ -455,55 +456,57 @@ export function PublicAssessmentRunner() {
             <CardContent className='space-y-5 pt-5'>
               {/* Key Metrics Row */}
               <div className='grid grid-cols-2 gap-3 sm:grid-cols-3'>
-                <div className='rounded-lg border border-slate-700/80 bg-slate-800/60 p-3'>
-                  <div className='flex items-center gap-1.5 text-[11px] text-slate-400'>
-                    <FileQuestion className='size-3.5 text-emerald-400' />
+                <div className='rounded-xl border border-emerald-200 bg-emerald-50/70 p-3'>
+                  <div className='flex items-center gap-1.5 text-[11px] font-medium text-emerald-800'>
+                    <FileQuestion className='size-3.5 text-emerald-700' />
                     <span>Total Questions</span>
                   </div>
-                  <div className='mt-1 text-lg font-bold text-white'>{meta.total_questions}</div>
+                  <div className='mt-1 text-lg font-bold text-emerald-950'>
+                    {meta.total_questions}
+                  </div>
                 </div>
 
-                <div className='rounded-lg border border-slate-700/80 bg-slate-800/60 p-3'>
-                  <div className='flex items-center gap-1.5 text-[11px] text-slate-400'>
-                    <Clock className='size-3.5 text-amber-400' />
+                <div className='rounded-xl border border-amber-200 bg-amber-50/80 p-3'>
+                  <div className='flex items-center gap-1.5 text-[11px] font-medium text-amber-900'>
+                    <Clock className='size-3.5 text-amber-600' />
                     <span>Total Test Time</span>
                   </div>
-                  <div className='mt-1 text-lg font-bold text-white'>
+                  <div className='mt-1 text-lg font-bold text-amber-950'>
                     {formatDuration(meta.total_duration_seconds || 0)}
                   </div>
                 </div>
 
-                <div className='col-span-2 sm:col-span-1 rounded-lg border border-slate-700/80 bg-slate-800/60 p-3'>
-                  <div className='flex items-center gap-1.5 text-[11px] text-slate-400'>
-                    <Clock className='size-3.5 text-sky-400' />
+                <div className='col-span-2 sm:col-span-1 rounded-xl border border-orange-200 bg-orange-50/70 p-3'>
+                  <div className='flex items-center gap-1.5 text-[11px] font-medium text-orange-900'>
+                    <Clock className='size-3.5 text-orange-600' />
                     <span>Per Question</span>
                   </div>
-                  <div className='mt-1 text-xs font-semibold text-white'>
+                  <div className='mt-1 text-xs font-bold text-orange-950'>
                     {perQuestionTimerLabel}
                   </div>
                 </div>
               </div>
 
               {/* Detailed Guidelines */}
-              <div className='space-y-2.5 rounded-xl border border-slate-700/80 bg-slate-950/50 p-4 text-xs text-slate-300'>
+              <div className='space-y-2.5 rounded-xl border border-stone-200 bg-stone-50/90 p-4 text-xs text-stone-700'>
                 <div className='flex items-start gap-2.5'>
-                  <Clock className='size-4 shrink-0 text-amber-400 mt-0.5' />
+                  <Clock className='size-4 shrink-0 text-amber-600 mt-0.5' />
                   <div>
-                    <strong className='text-white'>Strict Per-Question Timer:</strong> Each question has its own countdown timer enforced by the server. When time runs out, your answer is auto-submitted and the test moves to the next question.
+                    <strong className='text-stone-900'>Strict Per-Question Timer:</strong> Each question has its own countdown timer enforced by the server. When time runs out, your answer is auto-submitted and the test moves to the next question.
                   </div>
                 </div>
 
                 <div className='flex items-start gap-2.5'>
-                  <RefreshCw className='size-4 shrink-0 text-emerald-400 mt-0.5' />
+                  <RefreshCw className='size-4 shrink-0 text-emerald-700 mt-0.5' />
                   <div>
-                    <strong className='text-white'>Resume Policy:</strong> If your internet disconnects or you accidentally refresh, re-open this link and enter your registered phone/email to resume from the exact question and remaining server time.
+                    <strong className='text-stone-900'>Resume Policy:</strong> If your internet disconnects or you accidentally refresh, re-open this link and enter your registered phone/email to resume from the exact question and remaining server time.
                   </div>
                 </div>
 
                 <div className='flex items-start gap-2.5'>
-                  <ShieldAlert className='size-4 shrink-0 text-rose-400 mt-0.5' />
+                  <ShieldAlert className='size-4 shrink-0 text-red-600 mt-0.5' />
                   <div>
-                    <strong className='text-white'>App &amp; Tab Switch Monitoring:</strong> Switching to another app on your phone, minimizing the browser, or changing tabs is automatically tracked and recorded in your submission report.
+                    <strong className='text-stone-900'>App &amp; Tab Switch Monitoring:</strong> Switching to another app on your phone, minimizing the browser, or changing tabs is automatically tracked and recorded in your submission report.
                   </div>
                 </div>
               </div>
@@ -511,7 +514,7 @@ export function PublicAssessmentRunner() {
               {/* Phone / Email Form */}
               <form onSubmit={handleVerify} className='space-y-4 pt-1'>
                 <div className='space-y-1.5'>
-                  <Label htmlFor='participant-id' className='text-slate-200'>
+                  <Label htmlFor='participant-id' className='text-stone-800 font-medium'>
                     Registered Mobile Number or Email
                   </Label>
                   <Input
@@ -519,14 +522,14 @@ export function PublicAssessmentRunner() {
                     value={identifier}
                     onChange={(e) => setIdentifier(e.target.value)}
                     placeholder='e.g. 9876543210 or name@example.com'
-                    className='bg-slate-950/70 border-slate-700 text-white placeholder:text-slate-500'
+                    className='bg-white border-stone-300 text-stone-900 placeholder:text-stone-400'
                     required
                   />
                 </div>
                 <Button
                   type='submit'
                   size='lg'
-                  className='w-full gap-2 bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-500 hover:to-emerald-400 text-white font-semibold shadow-lg'
+                  className='w-full gap-2 bg-gradient-to-r from-emerald-700 via-emerald-600 to-amber-500 hover:from-emerald-800 hover:to-amber-600 text-white font-semibold shadow-md cursor-pointer'
                   disabled={isVerifying}
                 >
                   <Play className='size-4 fill-current' />
@@ -539,12 +542,12 @@ export function PublicAssessmentRunner() {
 
         {/* Active 1-Question-at-a-Time Runner */}
         {question && (
-          <Card className='bg-slate-900/90 border-slate-700/80 text-slate-100 shadow-2xl backdrop-blur-md'>
-            <CardHeader className='pb-3 border-b border-slate-800'>
+          <Card className='bg-white/95 border-emerald-200/80 text-stone-900 shadow-xl'>
+            <CardHeader className='pb-3 border-b border-stone-200'>
               <div className='flex flex-wrap items-center justify-between gap-2'>
                 <div className='space-y-1'>
                   <div className='flex items-center gap-2'>
-                    <Badge className='bg-emerald-600/20 text-emerald-300 border-emerald-500/30 text-[11px]'>
+                    <Badge className='bg-emerald-100 text-emerald-800 border-emerald-300 text-[11px]'>
                       Question {currentIndex + 1} of {totalQuestions}
                     </Badge>
                     {tabSwitchCount > 0 && (
@@ -554,8 +557,8 @@ export function PublicAssessmentRunner() {
                       </Badge>
                     )}
                   </div>
-                  <div className='text-[11px] text-slate-400'>
-                    Participant: <strong className='text-slate-200'>{participantName}</strong>
+                  <div className='text-[11px] text-stone-600'>
+                    Participant: <strong className='text-stone-900'>{participantName}</strong>
                   </div>
                 </div>
 
@@ -563,8 +566,8 @@ export function PublicAssessmentRunner() {
                   <div
                     className={`flex items-center gap-1.5 rounded-full px-3.5 py-1.5 font-mono text-sm font-bold ${
                       remainingSeconds <= 10
-                        ? 'bg-red-500/20 text-red-300 border border-red-500/40 animate-pulse'
-                        : 'bg-amber-500/15 text-amber-300 border border-amber-500/30'
+                        ? 'bg-red-100 text-red-700 border border-red-300 animate-pulse'
+                        : 'bg-amber-100 text-amber-800 border border-amber-300'
                     }`}
                   >
                     <Clock className='size-4' />
@@ -575,7 +578,7 @@ export function PublicAssessmentRunner() {
             </CardHeader>
 
             <CardContent className='pt-5 space-y-5'>
-              <div className='text-base sm:text-lg font-semibold leading-snug text-white'>
+              <div className='text-base sm:text-lg font-semibold leading-snug text-stone-900'>
                 {question.question_text}
               </div>
 
@@ -583,7 +586,7 @@ export function PublicAssessmentRunner() {
                 question.question_type === 'mcq_multiple') && (
                 <div className='space-y-2.5'>
                   {question.question_type === 'mcq_multiple' && (
-                    <p className='text-[11px] text-slate-400'>Select all that apply</p>
+                    <p className='text-[11px] text-stone-500'>Select all that apply</p>
                   )}
                   {question.options.map((opt) => {
                     const checked = selectedOptionIds.includes(opt.id)
@@ -592,16 +595,16 @@ export function PublicAssessmentRunner() {
                         key={opt.id}
                         type='button'
                         onClick={() => toggleOption(opt.id)}
-                        className={`w-full flex items-center gap-3 rounded-lg border p-3.5 text-left text-sm transition-all cursor-pointer ${
+                        className={`w-full flex items-center gap-3 rounded-xl border p-3.5 text-left text-sm transition-all cursor-pointer ${
                           checked
-                            ? 'border-emerald-400 bg-emerald-500/15 text-white font-medium ring-1 ring-emerald-400/50'
-                            : 'border-slate-700 bg-slate-800/50 text-slate-200 hover:border-slate-500 hover:bg-slate-800'
+                            ? 'border-emerald-600 bg-emerald-50 text-emerald-950 font-medium ring-1 ring-emerald-500/40'
+                            : 'border-stone-200 bg-white text-stone-800 hover:border-emerald-300 hover:bg-emerald-50/40'
                         }`}
                       >
                         <span
                           className={`flex size-4 shrink-0 items-center justify-center border ${
                             question.question_type === 'mcq_single' ? 'rounded-full' : 'rounded-sm'
-                          } ${checked ? 'border-emerald-400 bg-emerald-500 text-white' : 'border-slate-500'}`}
+                          } ${checked ? 'border-emerald-600 bg-emerald-600 text-white' : 'border-stone-400'}`}
                         >
                           {checked && <span className='size-2 rounded-full bg-current' />}
                         </span>
@@ -617,7 +620,7 @@ export function PublicAssessmentRunner() {
                   value={textAnswer}
                   onChange={(e) => setTextAnswer(e.target.value)}
                   placeholder='Type your short answer here...'
-                  className='bg-slate-950/70 border-slate-700 text-white placeholder:text-slate-500'
+                  className='bg-white border-stone-300 text-stone-900'
                 />
               )}
 
@@ -627,7 +630,7 @@ export function PublicAssessmentRunner() {
                   onChange={(e) => setTextAnswer(e.target.value)}
                   placeholder='Write your detailed response here...'
                   rows={5}
-                  className='bg-slate-950/70 border-slate-700 text-white placeholder:text-slate-500'
+                  className='bg-white border-stone-300 text-stone-900'
                 />
               )}
 
@@ -636,7 +639,7 @@ export function PublicAssessmentRunner() {
                 onClick={() => submitCurrentAnswer(false)}
                 disabled={isSubmittingAnswer}
                 size='lg'
-                className='w-full gap-1.5 bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-500 hover:to-emerald-400 text-white font-semibold'
+                className='w-full gap-1.5 bg-gradient-to-r from-emerald-700 via-emerald-600 to-amber-500 hover:from-emerald-800 hover:to-amber-600 text-white font-semibold cursor-pointer'
               >
                 {isSubmittingAnswer
                   ? 'Saving...'
