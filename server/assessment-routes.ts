@@ -65,10 +65,18 @@ export function registerAssessmentRoutes({
   }
 
   async function dbInsert(collection: string, doc: any): Promise<any> {
-    if (hasSecretKey()) {
-      return await serverUrClient.db.insert(collection, doc)
+    const nowIso = new Date().toISOString()
+    const payload = {
+      ...doc,
+      created_at: doc.created_at || doc.createdAt || nowIso,
+      updated_at: doc.updated_at || doc.updatedAt || nowIso,
+      createdAt: doc.createdAt || doc.created_at || nowIso,
+      updatedAt: doc.updatedAt || doc.updated_at || nowIso,
     }
-    const created = { ...doc, id: doc.id || `${collection}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}` }
+    if (hasSecretKey()) {
+      return await serverUrClient.db.insert(collection, payload)
+    }
+    const created = { ...payload, id: payload.id || `${collection}_${Date.now()}_${Math.random().toString(36).slice(2, 6)}` }
     if (collection === 'assessments') memAssessments.push(created)
     if (collection === 'assessment_questions') memQuestions.push(created)
     if (collection === 'assessment_participants') memParticipants.push(created)
@@ -77,14 +85,20 @@ export function registerAssessmentRoutes({
   }
 
   async function dbPatch(collection: string, id: string, patch: any): Promise<void> {
+    const nowIso = new Date().toISOString()
+    const fullPatch = {
+      ...patch,
+      updated_at: patch.updated_at || nowIso,
+      updatedAt: patch.updatedAt || nowIso,
+    }
     if (hasSecretKey()) {
-      await serverUrClient.db.patch(collection, id, patch)
+      await serverUrClient.db.patch(collection, id, fullPatch)
       return
     }
     const list = await dbGetAll(collection)
     const idx = list.findIndex((item: any) => safeId(item) === id)
     if (idx !== -1) {
-      list[idx] = { ...list[idx], ...patch }
+      list[idx] = { ...list[idx], ...fullPatch }
     }
   }
 
