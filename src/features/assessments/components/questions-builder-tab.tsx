@@ -39,7 +39,10 @@ export function QuestionsBuilderTab({
     setQuestions(initialQuestions)
   }, [initialQuestions])
 
-  const isLocked = assessment.status === 'published' || assessment.status === 'closed'
+  const isLocked =
+    assessment.status === 'published' ||
+    assessment.status === 'paused' ||
+    assessment.status === 'closed'
 
   const handleAddQuestion = () => {
     const idx = questions.length

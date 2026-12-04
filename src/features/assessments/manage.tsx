@@ -48,9 +48,8 @@ export function ManageAssessmentPage() {
     queryClient.invalidateQueries({ queryKey: ['assessment-submissions', id] })
   }
 
-  const handleToggleStatus = async () => {
+  const handleStatusChange = async (next: 'published' | 'paused' | 'closed') => {
     if (!assessment) return
-    const next = assessment.status === 'published' ? 'closed' : 'published'
     try {
       await assessmentService.update(assessment.id, { status: next })
       toast.success(`Assessment ${next}!`)
@@ -132,13 +131,34 @@ export function ManageAssessmentPage() {
             </div>
           </div>
 
-          <Button
-            onClick={handleToggleStatus}
-            variant={assessment.status === 'published' ? 'destructive' : 'default'}
-            size='sm'
-          >
-            {assessment.status === 'published' ? 'Close Assessment' : 'Publish Assessment'}
-          </Button>
+          <div className='flex items-center gap-2'>
+            {assessment.status === 'published' ? (
+              <Button
+                onClick={() => handleStatusChange('paused')}
+                variant='secondary'
+                size='sm'
+              >
+                Pause
+              </Button>
+            ) : (
+              <Button
+                onClick={() => handleStatusChange('published')}
+                variant='default'
+                size='sm'
+              >
+                {assessment.status === 'paused' ? 'Resume' : 'Publish'}
+              </Button>
+            )}
+            {assessment.status !== 'closed' && (
+              <Button
+                onClick={() => handleStatusChange('closed')}
+                variant='destructive'
+                size='sm'
+              >
+                Close
+              </Button>
+            )}
+          </div>
         </div>
 
         <Tabs defaultValue='questions' className='w-full'>

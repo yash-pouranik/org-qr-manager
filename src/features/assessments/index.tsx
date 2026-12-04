@@ -63,8 +63,10 @@ export function AssessmentsPage() {
     setTimeout(() => setCopiedSlug(null), 2000)
   }
 
-  const handleStatusToggle = async (item: AssessmentItem) => {
-    const nextStatus = item.status === 'published' ? 'closed' : 'published'
+  const handleStatusChange = async (
+    item: AssessmentItem,
+    nextStatus: 'published' | 'paused' | 'closed'
+  ) => {
     try {
       await assessmentService.update(item.id, { status: nextStatus })
       toast.success(`Assessment marked as ${nextStatus}`)
@@ -268,14 +270,37 @@ export function AssessmentsPage() {
                       </Button>
 
                       {canCreateQr && (
-                        <Button
-                          size='sm'
-                          variant={item.status === 'published' ? 'secondary' : 'default'}
-                          onClick={() => handleStatusToggle(item)}
-                          className='text-xs'
-                        >
-                          {item.status === 'published' ? 'Close' : 'Publish'}
-                        </Button>
+                        <>
+                          {item.status === 'published' ? (
+                            <Button
+                              size='sm'
+                              variant='secondary'
+                              onClick={() => handleStatusChange(item, 'paused')}
+                              className='text-xs'
+                            >
+                              Pause
+                            </Button>
+                          ) : (
+                            <Button
+                              size='sm'
+                              variant='default'
+                              onClick={() => handleStatusChange(item, 'published')}
+                              className='text-xs'
+                            >
+                              {item.status === 'paused' ? 'Resume' : 'Publish'}
+                            </Button>
+                          )}
+                          {item.status !== 'closed' && (
+                            <Button
+                              size='sm'
+                              variant='outline'
+                              onClick={() => handleStatusChange(item, 'closed')}
+                              className='text-xs'
+                            >
+                              Close
+                            </Button>
+                          )}
+                        </>
                       )}
 
                       {canCreateQr && (

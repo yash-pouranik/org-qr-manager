@@ -27,7 +27,7 @@ export interface AssessmentItem {
   department_id: string
   department_name: string
   created_by: string
-  status: 'draft' | 'published' | 'closed' | 'archived'
+  status: 'draft' | 'published' | 'paused' | 'closed' | 'archived'
   settings: {
     start_at: string
     end_at: string
@@ -216,7 +216,7 @@ export const assessmentService = {
     return json.data as {
       title: string
       description: string
-      window_status: 'draft' | 'upcoming' | 'live' | 'closed'
+      window_status: 'draft' | 'upcoming' | 'live' | 'paused' | 'closed'
       start_at: string
       end_at: string
       server_now: string

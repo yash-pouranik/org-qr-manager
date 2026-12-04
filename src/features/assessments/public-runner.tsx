@@ -17,7 +17,7 @@ export function PublicAssessmentRunner() {
   const [meta, setMeta] = useState<{
     title: string
     description: string
-    window_status: 'draft' | 'upcoming' | 'live' | 'closed'
+    window_status: 'draft' | 'upcoming' | 'live' | 'paused' | 'closed'
     start_at: string
     end_at: string
     server_now: string
@@ -314,15 +314,19 @@ export function PublicAssessmentRunner() {
         </div>
 
         {/* Upcoming / Closed States (when not already in an active session) */}
-        {!question && (meta.window_status === 'upcoming' || meta.window_status === 'draft') && (
+        {!question && (meta.window_status === 'upcoming' || meta.window_status === 'draft' || meta.window_status === 'paused') && (
           <Card className='text-center'>
             <CardHeader>
               <Lock className='mx-auto size-9 text-amber-500 mb-1' />
-              <CardTitle className='text-lg'>Assessment Not Yet Open</CardTitle>
+              <CardTitle className='text-lg'>
+                {meta.window_status === 'paused' ? 'Assessment Paused' : 'Assessment Not Yet Open'}
+              </CardTitle>
               <CardDescription>
                 {meta.window_status === 'draft'
                   ? 'This assessment is currently in draft mode.'
-                  : `Opens on ${new Date(meta.start_at).toLocaleString()}`}
+                  : meta.window_status === 'paused'
+                    ? 'This assessment is temporarily paused by the administrator. Please check back shortly.'
+                    : `Opens on ${new Date(meta.start_at).toLocaleString()}`}
               </CardDescription>
             </CardHeader>
           </Card>

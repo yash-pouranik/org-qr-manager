@@ -421,7 +421,11 @@ export function registerAssessmentRoutes({
         return res.status(404).json({ success: false, error: 'Assessment not found' })
       }
 
-      if (assessment.status === 'published' || assessment.status === 'closed') {
+      if (
+        assessment.status === 'published' ||
+        assessment.status === 'paused' ||
+        assessment.status === 'closed'
+      ) {
         return res.status(400).json({
           success: false,
           error: 'Questions and answers are locked once an assessment is published.',
@@ -750,6 +754,13 @@ export function registerAssessmentRoutes({
       const windowStatus = computeWindowStatus(assessment, nowMs)
       if (windowStatus === 'draft') {
         return res.status(403).json({ success: false, error: 'Assessment is not published yet.' })
+      }
+      if (windowStatus === 'paused') {
+        return res.status(403).json({
+          success: false,
+          code: 'PAUSED',
+          error: 'Assessment is currently paused by the administrator.',
+        })
       }
       if (windowStatus === 'upcoming') {
         return res.status(403).json({

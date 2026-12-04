@@ -35,7 +35,7 @@ export interface AssessmentRecord {
   department_id: string
   department_name: string
   created_by: string
-  status: 'draft' | 'published' | 'closed' | 'archived'
+  status: 'draft' | 'published' | 'paused' | 'closed' | 'archived'
   settings: AssessmentSettings
   total_questions: number
   total_points: number
@@ -121,8 +121,9 @@ export function normalizeEmail(raw?: string | null): string {
 export function computeWindowStatus(
   assessment: Pick<AssessmentRecord, 'status' | 'settings'>,
   nowMs = Date.now()
-): 'draft' | 'upcoming' | 'live' | 'closed' {
+): 'draft' | 'upcoming' | 'live' | 'paused' | 'closed' {
   if (assessment.status === 'draft') return 'draft'
+  if (assessment.status === 'paused') return 'paused'
   if (assessment.status === 'closed' || assessment.status === 'archived') return 'closed'
 
   const startMs = assessment.settings?.start_at ? Date.parse(assessment.settings.start_at) : 0

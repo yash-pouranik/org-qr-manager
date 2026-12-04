@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { Link } from '@tanstack/react-router'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { ClipboardCheck, Plus } from 'lucide-react'
+import { toast } from 'sonner'
 import { Header } from '@/components/layout/header'
 import { Main } from '@/components/layout/main'
 import { ProfileDropdown } from '@/components/profile-dropdown'
@@ -121,9 +122,9 @@ export function AssessmentWorkspaceSection({ section }: AssessmentWorkspaceSecti
           </div>
 
           {assessments.length > 0 && (
-            <div className='flex items-center gap-2'>
+            <div className='flex flex-wrap items-center gap-2'>
               <Select value={selectedId} onValueChange={setSelectedId}>
-                <SelectTrigger className='w-[260px] text-xs'>
+                <SelectTrigger className='w-[240px] text-xs'>
                   <SelectValue placeholder='Select an assessment...' />
                 </SelectTrigger>
                 <SelectContent>
@@ -134,6 +135,46 @@ export function AssessmentWorkspaceSection({ section }: AssessmentWorkspaceSecti
                   ))}
                 </SelectContent>
               </Select>
+
+              {selectedAssessment && canCreateQr && (
+                <>
+                  {selectedAssessment.status === 'published' ? (
+                    <Button
+                      size='sm'
+                      variant='secondary'
+                      className='text-xs'
+                      onClick={async () => {
+                        try {
+                          await assessmentService.update(selectedAssessment.id, { status: 'paused' })
+                          toast.success('Assessment paused')
+                          refreshAll()
+                        } catch (err: any) {
+                          toast.error(err.message || 'Failed to pause')
+                        }
+                      }}
+                    >
+                      Pause
+                    </Button>
+                  ) : (
+                    <Button
+                      size='sm'
+                      variant='default'
+                      className='text-xs'
+                      onClick={async () => {
+                        try {
+                          await assessmentService.update(selectedAssessment.id, { status: 'published' })
+                          toast.success('Assessment published!')
+                          refreshAll()
+                        } catch (err: any) {
+                          toast.error(err.message || 'Failed to publish')
+                        }
+                      }}
+                    >
+                      {selectedAssessment.status === 'paused' ? 'Resume' : 'Publish'}
+                    </Button>
+                  )}
+                </>
+              )}
             </div>
           )}
         </div>
