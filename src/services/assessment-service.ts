@@ -1,0 +1,289 @@
+import { apiUrl } from '@/lib/api-client'
+
+export type QuestionType = 'mcq_single' | 'mcq_multiple' | 'short_text' | 'long_text'
+
+export interface AssessmentOption {
+  id: string
+  text: string
+  is_correct?: boolean
+}
+
+export interface AssessmentQuestionItem {
+  id: string
+  assessment_id?: string
+  order_index: number
+  question_type: QuestionType
+  question_text: string
+  time_limit_seconds: number
+  points: number
+  options: AssessmentOption[]
+}
+
+export interface AssessmentItem {
+  id: string
+  title: string
+  description: string
+  slug: string
+  department_id: string
+  department_name: string
+  created_by: string
+  status: 'draft' | 'published' | 'closed' | 'archived'
+  settings: {
+    start_at: string
+    end_at: string
+    shuffle_questions: boolean
+    allow_retake: boolean
+    negative_marking: boolean
+  }
+  total_questions: number
+  total_points: number
+  total_submissions: number
+  created_at: string
+  updated_at: string
+}
+
+export interface ParticipantItem {
+  id: string
+  assessment_id: string
+  name: string
+  phone: string
+  phone_normalized: string
+  email: string
+  email_normalized: string
+  session_token: string
+  status: 'invited' | 'started' | 'completed'
+  current_question_index: number
+  started_at: string | null
+  completed_at: string | null
+  expires_at: string
+}
+
+export interface SubmissionItem {
+  id: string
+  assessment_id: string
+  participant_id: string
+  participant: {
+    name: string
+    phone: string
+    email: string
+  }
+  auto_score: number
+  max_score: number
+  percentage: number
+  has_text_questions: boolean
+  status: 'graded' | 'needs_sheet_review'
+  total_time_seconds: number
+  submitted_at: string
+}
+
+export const assessmentService = {
+  async getAll(params?: { departmentId?: string; status?: string }): Promise<AssessmentItem[]> {
+    const q = new URLSearchParams()
+    if (params?.departmentId && params.departmentId !== 'all') q.set('departmentId', params.departmentId)
+    if (params?.status && params.status !== 'all') q.set('status', params.status)
+    const res = await fetch(apiUrl(`/api/admin/assessments${q.toString() ? `?${q.toString()}` : ''}`))
+    const json = await res.json()
+    if (!res.ok || !json.success) throw new Error(json.error || 'Failed to load assessments')
+    return json.data || []
+  },
+
+  async getById(id: string): Promise<AssessmentItem> {
+    const res = await fetch(apiUrl(`/api/admin/assessments/${id}`))
+    const json = await res.json()
+    if (!res.ok || !json.success) throw new Error(json.error || 'Assessment not found')
+    return json.data
+  },
+
+  async create(input: {
+    title: string
+    description?: string
+    slug: string
+    departmentId: string
+    departmentName: string
+    createdBy?: string
+    settings: {
+      start_at: string
+      end_at: string
+      shuffle_questions: boolean
+    }
+  }): Promise<AssessmentItem> {
+    const res = await fetch(apiUrl('/api/admin/assessments'), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    })
+    const json = await res.json()
+    if (!res.ok || !json.success) throw new Error(json.error || 'Failed to create assessment')
+    return json.data
+  },
+
+  async update(id: string, input: Partial<AssessmentItem>): Promise<AssessmentItem> {
+    const res = await fetch(apiUrl(`/api/admin/assessments/${id}`), {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    })
+    const json = await res.json()
+    if (!res.ok || !json.success) throw new Error(json.error || 'Failed to update assessment')
+    return json.data
+  },
+
+  async extendEndAt(id: string, endAtIso: string): Promise<{ end_at: string }> {
+    const res = await fetch(apiUrl(`/api/admin/assessments/${id}/extend`), {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ end_at: endAtIso }),
+    })
+    const json = await res.json()
+    if (!res.ok || !json.success) throw new Error(json.error || 'Failed to extend end time')
+    return json.data
+  },
+
+  async remove(id: string): Promise<void> {
+    const res = await fetch(apiUrl(`/api/admin/assessments/${id}`), { method: 'DELETE' })
+    const json = await res.json()
+    if (!res.ok || !json.success) throw new Error(json.error || 'Failed to delete assessment')
+  },
+
+  async getQuestions(id: string): Promise<AssessmentQuestionItem[]> {
+    const res = await fetch(apiUrl(`/api/admin/assessments/${id}/questions`))
+    const json = await res.json()
+    if (!res.ok || !json.success) throw new Error(json.error || 'Failed to load questions')
+    return json.data || []
+  },
+
+  async saveQuestions(id: string, questions: AssessmentQuestionItem[]): Promise<AssessmentQuestionItem[]> {
+    const res = await fetch(apiUrl(`/api/admin/assessments/${id}/questions`), {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ questions }),
+    })
+    const json = await res.json()
+    if (!res.ok || !json.success) throw new Error(json.error || 'Failed to save questions')
+    return json.data || []
+  },
+
+  async getParticipants(id: string): Promise<ParticipantItem[]> {
+    const res = await fetch(apiUrl(`/api/admin/assessments/${id}/participants`))
+    const json = await res.json()
+    if (!res.ok || !json.success) throw new Error(json.error || 'Failed to load participants')
+    return json.data || []
+  },
+
+  async importParticipants(
+    id: string,
+    participants: Array<{ name: string; phone?: string; email?: string }>
+  ): Promise<{
+    importedCount: number
+    rejectedCount: number
+    rejected: Array<{ row: number; name: string; phone?: string; email?: string; reason: string }>
+  }> {
+    const res = await fetch(apiUrl(`/api/admin/assessments/${id}/participants/import`), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ participants }),
+    })
+    const json = await res.json()
+    if (!res.ok || !json.success) throw new Error(json.error || 'Failed to import participants')
+    return json.data
+  },
+
+  async resetParticipantAttempt(assessmentId: string, participantId: string): Promise<void> {
+    const res = await fetch(
+      apiUrl(`/api/admin/assessments/${assessmentId}/participants/${participantId}/reset`),
+      { method: 'POST' }
+    )
+    const json = await res.json()
+    if (!res.ok || !json.success) throw new Error(json.error || 'Failed to reset attempt')
+  },
+
+  async getSubmissions(id: string): Promise<SubmissionItem[]> {
+    const res = await fetch(apiUrl(`/api/admin/assessments/${id}/submissions`))
+    const json = await res.json()
+    if (!res.ok || !json.success) throw new Error(json.error || 'Failed to load submissions')
+    return json.data || []
+  },
+
+  exportCsvUrl(id: string): string {
+    return apiUrl(`/api/admin/assessments/${id}/export`)
+  },
+
+  // Public Runner APIs
+  async getPublicStatus(slug: string) {
+    const res = await fetch(apiUrl(`/api/public/assessments/${slug}/status`))
+    const json = await res.json()
+    if (!res.ok || !json.success) throw new Error(json.error || 'Assessment not found')
+    return json.data as {
+      title: string
+      description: string
+      window_status: 'draft' | 'upcoming' | 'live' | 'closed'
+      start_at: string
+      end_at: string
+      server_now: string
+      total_questions: number
+    }
+  },
+
+  async verifyParticipant(slug: string, identifier: string) {
+    const res = await fetch(apiUrl(`/api/public/assessments/${slug}/verify`), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ identifier }),
+    })
+    const json = await res.json()
+    if (!res.ok || !json.success) {
+      const err: any = new Error(json.error || 'Verification failed')
+      err.code = json.code
+      throw err
+    }
+    return json.data as {
+      session_token: string
+      participant_name: string
+      done: boolean
+      total_questions: number
+      current_question_index: number
+      question: AssessmentQuestionItem | null
+      question_deadline: string | null
+      server_now: string
+    }
+  },
+
+  async submitAnswer(
+    slug: string,
+    payload: {
+      session_token: string
+      question_id: string
+      selected_option_ids: string[]
+      text_answer: string
+      time_spent_seconds: number
+      timed_out: boolean
+    }
+  ) {
+    const res = await fetch(apiUrl(`/api/public/assessments/${slug}/answer`), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    })
+    const json = await res.json()
+    if (!res.ok || !json.success) throw new Error(json.error || 'Failed to save answer')
+    return json.data as {
+      done: boolean
+      total_questions: number
+      current_question_index: number
+      question: AssessmentQuestionItem | null
+      question_deadline: string | null
+      server_now: string
+    }
+  },
+
+  async submitFinal(slug: string, session_token: string) {
+    const res = await fetch(apiUrl(`/api/public/assessments/${slug}/submit`), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ session_token }),
+    })
+    const json = await res.json()
+    if (!res.ok || !json.success) throw new Error(json.error || 'Submission failed')
+    return json as { success: boolean; message: string }
+  },
+}

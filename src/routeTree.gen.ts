@@ -13,6 +13,7 @@ import { Route as SplatRouteImport } from './routes/$'
 import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/route'
 import { Route as AuthenticatedIndexRouteImport } from './routes/_authenticated/index'
 import { Route as PaySlugRouteImport } from './routes/pay/$slug'
+import { Route as ASlugRouteImport } from './routes/a/$slug'
 import { Route as errors503RouteImport } from './routes/(errors)/503'
 import { Route as errors500RouteImport } from './routes/(errors)/500'
 import { Route as errors404RouteImport } from './routes/(errors)/404'
@@ -30,11 +31,14 @@ import { Route as AuthenticatedQrCodesIndexRouteImport } from './routes/_authent
 import { Route as AuthenticatedHelpIndexRouteImport } from './routes/_authenticated/help/index'
 import { Route as AuthenticatedHelpCenterIndexRouteImport } from './routes/_authenticated/help-center/index'
 import { Route as AuthenticatedDepartmentsIndexRouteImport } from './routes/_authenticated/departments/index'
+import { Route as AuthenticatedAssessmentsIndexRouteImport } from './routes/_authenticated/assessments/index'
 import { Route as AuthenticatedAnalyticsIndexRouteImport } from './routes/_authenticated/analytics/index'
 import { Route as AuthenticatedSettingsAppearanceRouteImport } from './routes/_authenticated/settings/appearance'
 import { Route as AuthenticatedSettingsAccountRouteImport } from './routes/_authenticated/settings/account'
 import { Route as AuthenticatedQrCodesCreateRouteImport } from './routes/_authenticated/qr-codes/create'
 import { Route as AuthenticatedErrorsErrorRouteImport } from './routes/_authenticated/errors/$error'
+import { Route as AuthenticatedAssessmentsCreateRouteImport } from './routes/_authenticated/assessments/create'
+import { Route as AuthenticatedAssessmentsIdManageRouteImport } from './routes/_authenticated/assessments/$id/manage'
 
 const SplatRoute = SplatRouteImport.update({
   id: '/$',
@@ -53,6 +57,11 @@ const AuthenticatedIndexRoute = AuthenticatedIndexRouteImport.update({
 const PaySlugRoute = PaySlugRouteImport.update({
   id: '/pay/$slug',
   path: '/pay/$slug',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ASlugRoute = ASlugRouteImport.update({
+  id: '/a/$slug',
+  path: '/a/$slug',
   getParentRoute: () => rootRouteImport,
 } as any)
 const errors503Route = errors503RouteImport.update({
@@ -145,6 +154,12 @@ const AuthenticatedDepartmentsIndexRoute =
     path: '/departments/',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedAssessmentsIndexRoute =
+  AuthenticatedAssessmentsIndexRouteImport.update({
+    id: '/assessments/',
+    path: '/assessments/',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedAnalyticsIndexRoute =
   AuthenticatedAnalyticsIndexRouteImport.update({
     id: '/analytics/',
@@ -175,6 +190,18 @@ const AuthenticatedErrorsErrorRoute =
     path: '/errors/$error',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedAssessmentsCreateRoute =
+  AuthenticatedAssessmentsCreateRouteImport.update({
+    id: '/assessments/create',
+    path: '/assessments/create',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
+const AuthenticatedAssessmentsIdManageRoute =
+  AuthenticatedAssessmentsIdManageRouteImport.update({
+    id: '/assessments/$id/manage',
+    path: '/assessments/$id/manage',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof AuthenticatedIndexRoute
@@ -190,18 +217,22 @@ export interface FileRoutesByFullPath {
   '/404': typeof errors404Route
   '/500': typeof errors500Route
   '/503': typeof errors503Route
+  '/a/$slug': typeof ASlugRoute
   '/pay/$slug': typeof PaySlugRoute
+  '/assessments/create': typeof AuthenticatedAssessmentsCreateRoute
   '/errors/$error': typeof AuthenticatedErrorsErrorRoute
   '/qr-codes/create': typeof AuthenticatedQrCodesCreateRoute
   '/settings/account': typeof AuthenticatedSettingsAccountRoute
   '/settings/appearance': typeof AuthenticatedSettingsAppearanceRoute
   '/analytics/': typeof AuthenticatedAnalyticsIndexRoute
+  '/assessments/': typeof AuthenticatedAssessmentsIndexRoute
   '/departments/': typeof AuthenticatedDepartmentsIndexRoute
   '/help-center/': typeof AuthenticatedHelpCenterIndexRoute
   '/help/': typeof AuthenticatedHelpIndexRoute
   '/qr-codes/': typeof AuthenticatedQrCodesIndexRoute
   '/settings/': typeof AuthenticatedSettingsIndexRoute
   '/users/': typeof AuthenticatedUsersIndexRoute
+  '/assessments/$id/manage': typeof AuthenticatedAssessmentsIdManageRoute
 }
 export interface FileRoutesByTo {
   '/$': typeof SplatRoute
@@ -215,19 +246,23 @@ export interface FileRoutesByTo {
   '/404': typeof errors404Route
   '/500': typeof errors500Route
   '/503': typeof errors503Route
+  '/a/$slug': typeof ASlugRoute
   '/pay/$slug': typeof PaySlugRoute
   '/': typeof AuthenticatedIndexRoute
+  '/assessments/create': typeof AuthenticatedAssessmentsCreateRoute
   '/errors/$error': typeof AuthenticatedErrorsErrorRoute
   '/qr-codes/create': typeof AuthenticatedQrCodesCreateRoute
   '/settings/account': typeof AuthenticatedSettingsAccountRoute
   '/settings/appearance': typeof AuthenticatedSettingsAppearanceRoute
   '/analytics': typeof AuthenticatedAnalyticsIndexRoute
+  '/assessments': typeof AuthenticatedAssessmentsIndexRoute
   '/departments': typeof AuthenticatedDepartmentsIndexRoute
   '/help-center': typeof AuthenticatedHelpCenterIndexRoute
   '/help': typeof AuthenticatedHelpIndexRoute
   '/qr-codes': typeof AuthenticatedQrCodesIndexRoute
   '/settings': typeof AuthenticatedSettingsIndexRoute
   '/users': typeof AuthenticatedUsersIndexRoute
+  '/assessments/$id/manage': typeof AuthenticatedAssessmentsIdManageRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -244,19 +279,23 @@ export interface FileRoutesById {
   '/(errors)/404': typeof errors404Route
   '/(errors)/500': typeof errors500Route
   '/(errors)/503': typeof errors503Route
+  '/a/$slug': typeof ASlugRoute
   '/pay/$slug': typeof PaySlugRoute
   '/_authenticated/': typeof AuthenticatedIndexRoute
+  '/_authenticated/assessments/create': typeof AuthenticatedAssessmentsCreateRoute
   '/_authenticated/errors/$error': typeof AuthenticatedErrorsErrorRoute
   '/_authenticated/qr-codes/create': typeof AuthenticatedQrCodesCreateRoute
   '/_authenticated/settings/account': typeof AuthenticatedSettingsAccountRoute
   '/_authenticated/settings/appearance': typeof AuthenticatedSettingsAppearanceRoute
   '/_authenticated/analytics/': typeof AuthenticatedAnalyticsIndexRoute
+  '/_authenticated/assessments/': typeof AuthenticatedAssessmentsIndexRoute
   '/_authenticated/departments/': typeof AuthenticatedDepartmentsIndexRoute
   '/_authenticated/help-center/': typeof AuthenticatedHelpCenterIndexRoute
   '/_authenticated/help/': typeof AuthenticatedHelpIndexRoute
   '/_authenticated/qr-codes/': typeof AuthenticatedQrCodesIndexRoute
   '/_authenticated/settings/': typeof AuthenticatedSettingsIndexRoute
   '/_authenticated/users/': typeof AuthenticatedUsersIndexRoute
+  '/_authenticated/assessments/$id/manage': typeof AuthenticatedAssessmentsIdManageRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -274,18 +313,22 @@ export interface FileRouteTypes {
     | '/404'
     | '/500'
     | '/503'
+    | '/a/$slug'
     | '/pay/$slug'
+    | '/assessments/create'
     | '/errors/$error'
     | '/qr-codes/create'
     | '/settings/account'
     | '/settings/appearance'
     | '/analytics/'
+    | '/assessments/'
     | '/departments/'
     | '/help-center/'
     | '/help/'
     | '/qr-codes/'
     | '/settings/'
     | '/users/'
+    | '/assessments/$id/manage'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/$'
@@ -299,19 +342,23 @@ export interface FileRouteTypes {
     | '/404'
     | '/500'
     | '/503'
+    | '/a/$slug'
     | '/pay/$slug'
     | '/'
+    | '/assessments/create'
     | '/errors/$error'
     | '/qr-codes/create'
     | '/settings/account'
     | '/settings/appearance'
     | '/analytics'
+    | '/assessments'
     | '/departments'
     | '/help-center'
     | '/help'
     | '/qr-codes'
     | '/settings'
     | '/users'
+    | '/assessments/$id/manage'
   id:
     | '__root__'
     | '/_authenticated'
@@ -327,19 +374,23 @@ export interface FileRouteTypes {
     | '/(errors)/404'
     | '/(errors)/500'
     | '/(errors)/503'
+    | '/a/$slug'
     | '/pay/$slug'
     | '/_authenticated/'
+    | '/_authenticated/assessments/create'
     | '/_authenticated/errors/$error'
     | '/_authenticated/qr-codes/create'
     | '/_authenticated/settings/account'
     | '/_authenticated/settings/appearance'
     | '/_authenticated/analytics/'
+    | '/_authenticated/assessments/'
     | '/_authenticated/departments/'
     | '/_authenticated/help-center/'
     | '/_authenticated/help/'
     | '/_authenticated/qr-codes/'
     | '/_authenticated/settings/'
     | '/_authenticated/users/'
+    | '/_authenticated/assessments/$id/manage'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -355,6 +406,7 @@ export interface RootRouteChildren {
   errors404Route: typeof errors404Route
   errors500Route: typeof errors500Route
   errors503Route: typeof errors503Route
+  ASlugRoute: typeof ASlugRoute
   PaySlugRoute: typeof PaySlugRoute
 }
 
@@ -386,6 +438,13 @@ declare module '@tanstack/react-router' {
       path: '/pay/$slug'
       fullPath: '/pay/$slug'
       preLoaderRoute: typeof PaySlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/a/$slug': {
+      id: '/a/$slug'
+      path: '/a/$slug'
+      fullPath: '/a/$slug'
+      preLoaderRoute: typeof ASlugRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/(errors)/503': {
@@ -507,6 +566,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedDepartmentsIndexRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/assessments/': {
+      id: '/_authenticated/assessments/'
+      path: '/assessments'
+      fullPath: '/assessments/'
+      preLoaderRoute: typeof AuthenticatedAssessmentsIndexRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/analytics/': {
       id: '/_authenticated/analytics/'
       path: '/analytics'
@@ -542,6 +608,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedErrorsErrorRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/assessments/create': {
+      id: '/_authenticated/assessments/create'
+      path: '/assessments/create'
+      fullPath: '/assessments/create'
+      preLoaderRoute: typeof AuthenticatedAssessmentsCreateRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/assessments/$id/manage': {
+      id: '/_authenticated/assessments/$id/manage'
+      path: '/assessments/$id/manage'
+      fullPath: '/assessments/$id/manage'
+      preLoaderRoute: typeof AuthenticatedAssessmentsIdManageRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
   }
 }
 
@@ -566,27 +646,33 @@ const AuthenticatedSettingsRouteRouteWithChildren =
 interface AuthenticatedRouteRouteChildren {
   AuthenticatedSettingsRouteRoute: typeof AuthenticatedSettingsRouteRouteWithChildren
   AuthenticatedIndexRoute: typeof AuthenticatedIndexRoute
+  AuthenticatedAssessmentsCreateRoute: typeof AuthenticatedAssessmentsCreateRoute
   AuthenticatedErrorsErrorRoute: typeof AuthenticatedErrorsErrorRoute
   AuthenticatedQrCodesCreateRoute: typeof AuthenticatedQrCodesCreateRoute
   AuthenticatedAnalyticsIndexRoute: typeof AuthenticatedAnalyticsIndexRoute
+  AuthenticatedAssessmentsIndexRoute: typeof AuthenticatedAssessmentsIndexRoute
   AuthenticatedDepartmentsIndexRoute: typeof AuthenticatedDepartmentsIndexRoute
   AuthenticatedHelpCenterIndexRoute: typeof AuthenticatedHelpCenterIndexRoute
   AuthenticatedHelpIndexRoute: typeof AuthenticatedHelpIndexRoute
   AuthenticatedQrCodesIndexRoute: typeof AuthenticatedQrCodesIndexRoute
   AuthenticatedUsersIndexRoute: typeof AuthenticatedUsersIndexRoute
+  AuthenticatedAssessmentsIdManageRoute: typeof AuthenticatedAssessmentsIdManageRoute
 }
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedSettingsRouteRoute: AuthenticatedSettingsRouteRouteWithChildren,
   AuthenticatedIndexRoute: AuthenticatedIndexRoute,
+  AuthenticatedAssessmentsCreateRoute: AuthenticatedAssessmentsCreateRoute,
   AuthenticatedErrorsErrorRoute: AuthenticatedErrorsErrorRoute,
   AuthenticatedQrCodesCreateRoute: AuthenticatedQrCodesCreateRoute,
   AuthenticatedAnalyticsIndexRoute: AuthenticatedAnalyticsIndexRoute,
+  AuthenticatedAssessmentsIndexRoute: AuthenticatedAssessmentsIndexRoute,
   AuthenticatedDepartmentsIndexRoute: AuthenticatedDepartmentsIndexRoute,
   AuthenticatedHelpCenterIndexRoute: AuthenticatedHelpCenterIndexRoute,
   AuthenticatedHelpIndexRoute: AuthenticatedHelpIndexRoute,
   AuthenticatedQrCodesIndexRoute: AuthenticatedQrCodesIndexRoute,
   AuthenticatedUsersIndexRoute: AuthenticatedUsersIndexRoute,
+  AuthenticatedAssessmentsIdManageRoute: AuthenticatedAssessmentsIdManageRoute,
 }
 
 const AuthenticatedRouteRouteWithChildren =
@@ -605,6 +691,7 @@ const rootRouteChildren: RootRouteChildren = {
   errors404Route: errors404Route,
   errors500Route: errors500Route,
   errors503Route: errors503Route,
+  ASlugRoute: ASlugRoute,
   PaySlugRoute: PaySlugRoute,
 }
 export const routeTree = rootRouteImport

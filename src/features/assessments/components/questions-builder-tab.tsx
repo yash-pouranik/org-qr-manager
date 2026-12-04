@@ -1,0 +1,342 @@
+import { useState, useEffect } from 'react'
+import { Plus, Trash2, Lock, Save, Clock, CheckSquare, CircleDot, AlignLeft } from 'lucide-react'
+import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Textarea } from '@/components/ui/textarea'
+import { Badge } from '@/components/ui/badge'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import {
+  AssessmentItem,
+  AssessmentQuestionItem,
+  QuestionType,
+  assessmentService,
+} from '@/services/assessment-service'
+
+interface QuestionsBuilderTabProps {
+  assessment: AssessmentItem
+  initialQuestions: AssessmentQuestionItem[]
+  onSaved: () => void
+}
+
+export function QuestionsBuilderTab({
+  assessment,
+  initialQuestions,
+  onSaved,
+}: QuestionsBuilderTabProps) {
+  const [questions, setQuestions] = useState<AssessmentQuestionItem[]>(initialQuestions)
+  const [isSaving, setIsSaving] = useState(false)
+
+  useEffect(() => {
+    setQuestions(initialQuestions)
+  }, [initialQuestions])
+
+  const isLocked = assessment.status === 'published' || assessment.status === 'closed'
+
+  const handleAddQuestion = () => {
+    const idx = questions.length
+    setQuestions([
+      ...questions,
+      {
+        id: `q_new_${Date.now()}_${idx}`,
+        order_index: idx,
+        question_type: 'mcq_single',
+        question_text: '',
+        time_limit_seconds: 45,
+        points: 1,
+        options: [
+          { id: `opt_${Date.now()}_1`, text: '', is_correct: true },
+          { id: `opt_${Date.now()}_2`, text: '', is_correct: false },
+        ],
+      },
+    ])
+  }
+
+  const updateQuestion = (index: number, patch: Partial<AssessmentQuestionItem>) => {
+    setQuestions((prev) =>
+      prev.map((q, i) => (i === index ? { ...q, ...patch } : q))
+    )
+  }
+
+  const removeQuestion = (index: number) => {
+    setQuestions((prev) => prev.filter((_, i) => i !== index))
+  }
+
+  const addOption = (qIndex: number) => {
+    setQuestions((prev) =>
+      prev.map((q, i) =>
+        i === qIndex
+          ? {
+              ...q,
+              options: [
+                ...q.options,
+                { id: `opt_${Date.now()}_${q.options.length}`, text: '', is_correct: false },
+              ],
+            }
+          : q
+      )
+    )
+  }
+
+  const updateOption = (
+    qIndex: number,
+    optIndex: number,
+    patch: { text?: string; is_correct?: boolean }
+  ) => {
+    setQuestions((prev) =>
+      prev.map((q, i) => {
+        if (i !== qIndex) return q
+        const isSingle = q.question_type === 'mcq_single'
+        return {
+          ...q,
+          options: q.options.map((opt, oi) => {
+            if (oi === optIndex) return { ...opt, ...patch }
+            if (isSingle && patch.is_correct) return { ...opt, is_correct: false }
+            return opt
+          }),
+        }
+      })
+    )
+  }
+
+  const removeOption = (qIndex: number, optIndex: number) => {
+    setQuestions((prev) =>
+      prev.map((q, i) =>
+        i === qIndex
+          ? { ...q, options: q.options.filter((_, oi) => oi !== optIndex) }
+          : q
+      )
+    )
+  }
+
+  const handleSave = async () => {
+    for (let i = 0; i < questions.length; i++) {
+      const q = questions[i]
+      if (!q.question_text.trim()) {
+        toast.error(`Question ${i + 1} text cannot be empty.`)
+        return
+      }
+      if (q.question_type === 'mcq_single' || q.question_type === 'mcq_multiple') {
+        if (q.options.length < 2) {
+          toast.error(`Question ${i + 1} needs at least 2 options.`)
+          return
+        }
+        if (q.options.some((o) => !o.text.trim())) {
+          toast.error(`All options in Question ${i + 1} must have text.`)
+          return
+        }
+        if (!q.options.some((o) => o.is_correct)) {
+          toast.error(`Please mark at least one correct option in Question ${i + 1}.`)
+          return
+        }
+      }
+    }
+
+    try {
+      setIsSaving(true)
+      await assessmentService.saveQuestions(assessment.id, questions)
+      toast.success('Questions saved successfully!')
+      onSaved()
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to save questions')
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
+  return (
+    <div className='space-y-4'>
+      {isLocked && (
+        <div className='flex items-center gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-300'>
+          <Lock className='size-4 shrink-0' />
+          <span>
+            <strong>Questions Locked:</strong> This assessment is currently <strong>{assessment.status}</strong>. Questions and answer keys are locked to protect live scoring consistency.
+          </span>
+        </div>
+      )}
+
+      <div className='flex items-center justify-between'>
+        <div className='text-xs text-muted-foreground'>
+          Total: <strong>{questions.length}</strong> Questions •{' '}
+          <strong>{questions.reduce((s, q) => s + Number(q.points || 0), 0)}</strong> Points
+          (MCQ Multiple uses all-or-nothing scoring; no negative marking)
+        </div>
+        {!isLocked && (
+          <div className='flex gap-2'>
+            <Button type='button' variant='outline' size='sm' onClick={handleAddQuestion} className='gap-1.5 text-xs'>
+              <Plus className='size-3.5' /> Add Question
+            </Button>
+            <Button type='button' size='sm' onClick={handleSave} disabled={isSaving} className='gap-1.5 text-xs'>
+              <Save className='size-3.5' /> {isSaving ? 'Saving...' : 'Save Questions'}
+            </Button>
+          </div>
+        )}
+      </div>
+
+      {questions.length === 0 ? (
+        <Card className='border-dashed py-10 text-center'>
+          <CardContent className='space-y-3'>
+            <p className='text-sm text-muted-foreground'>No questions added yet.</p>
+            {!isLocked && (
+              <Button size='sm' onClick={handleAddQuestion} className='gap-1.5'>
+                <Plus className='size-4' /> Add First Question
+              </Button>
+            )}
+          </CardContent>
+        </Card>
+      ) : (
+        <div className='space-y-4'>
+          {questions.map((q, qIdx) => {
+            const isMcq = q.question_type === 'mcq_single' || q.question_type === 'mcq_multiple'
+            return (
+              <Card key={q.id} className='border-border/60'>
+                <CardHeader className='pb-3'>
+                  <div className='flex flex-wrap items-center justify-between gap-2'>
+                    <CardTitle className='text-sm font-semibold flex items-center gap-2'>
+                      <Badge variant='outline'>Q{qIdx + 1}</Badge>
+                      {q.question_type === 'mcq_single' && <CircleDot className='size-3.5 text-primary' />}
+                      {q.question_type === 'mcq_multiple' && <CheckSquare className='size-3.5 text-primary' />}
+                      {(q.question_type === 'short_text' || q.question_type === 'long_text') && (
+                        <AlignLeft className='size-3.5 text-amber-500' />
+                      )}
+                    </CardTitle>
+
+                    <div className='flex flex-wrap items-center gap-2'>
+                      <Select
+                        value={q.question_type}
+                        onValueChange={(val: QuestionType) => updateQuestion(qIdx, { question_type: val })}
+                        disabled={isLocked}
+                      >
+                        <SelectTrigger className='h-8 w-[150px] text-xs'>
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value='mcq_single'>MCQ (Single)</SelectItem>
+                          <SelectItem value='mcq_multiple'>MCQ (Multiple)</SelectItem>
+                          <SelectItem value='short_text'>Short Text</SelectItem>
+                          <SelectItem value='long_text'>Long Text</SelectItem>
+                        </SelectContent>
+                      </Select>
+
+                      <div className='flex items-center gap-1 rounded-md border px-2 h-8 text-xs'>
+                        <Clock className='size-3 text-muted-foreground' />
+                        <input
+                          type='number'
+                          min={0}
+                          value={q.time_limit_seconds}
+                          onChange={(e) =>
+                            updateQuestion(qIdx, { time_limit_seconds: Number(e.target.value) })
+                          }
+                          disabled={isLocked}
+                          className='w-12 bg-transparent outline-none text-xs'
+                          title='Time limit in seconds (0 = untimed)'
+                        />
+                        <span className='text-[10px] text-muted-foreground'>sec</span>
+                      </div>
+
+                      <div className='flex items-center gap-1 rounded-md border px-2 h-8 text-xs'>
+                        <input
+                          type='number'
+                          min={1}
+                          value={q.points}
+                          onChange={(e) =>
+                            updateQuestion(qIdx, { points: Math.max(1, Number(e.target.value)) })
+                          }
+                          disabled={isLocked}
+                          className='w-10 bg-transparent outline-none text-xs'
+                        />
+                        <span className='text-[10px] text-muted-foreground'>pts</span>
+                      </div>
+
+                      {!isLocked && (
+                        <Button
+                          type='button'
+                          variant='ghost'
+                          size='icon'
+                          onClick={() => removeQuestion(qIdx)}
+                          className='size-8 text-destructive hover:text-destructive'
+                        >
+                          <Trash2 className='size-4' />
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                </CardHeader>
+
+                <CardContent className='space-y-3'>
+                  <Textarea
+                    value={q.question_text}
+                    onChange={(e) => updateQuestion(qIdx, { question_text: e.target.value })}
+                    placeholder='Enter question prompt...'
+                    disabled={isLocked}
+                    rows={2}
+                    className='text-sm'
+                  />
+
+                  {isMcq && (
+                    <div className='space-y-2 pt-1'>
+                      <Label className='text-xs text-muted-foreground'>
+                        Options (Check the correct answer{q.question_type === 'mcq_multiple' ? 's' : ''})
+                      </Label>
+                      {q.options.map((opt, optIdx) => (
+                        <div key={opt.id} className='flex items-center gap-2'>
+                          <input
+                            type={q.question_type === 'mcq_single' ? 'radio' : 'checkbox'}
+                            name={`correct_${q.id}`}
+                            checked={Boolean(opt.is_correct)}
+                            onChange={(e) =>
+                              updateOption(qIdx, optIdx, { is_correct: e.target.checked })
+                            }
+                            disabled={isLocked}
+                            className='size-4 accent-primary cursor-pointer'
+                          />
+                          <Input
+                            value={opt.text}
+                            onChange={(e) => updateOption(qIdx, optIdx, { text: e.target.value })}
+                            placeholder={`Option ${optIdx + 1}`}
+                            disabled={isLocked}
+                            className='h-8 text-xs'
+                          />
+                          {!isLocked && q.options.length > 2 && (
+                            <Button
+                              type='button'
+                              variant='ghost'
+                              size='icon'
+                              onClick={() => removeOption(qIdx, optIdx)}
+                              className='size-8 text-muted-foreground hover:text-destructive'
+                            >
+                              <Trash2 className='size-3.5' />
+                            </Button>
+                          )}
+                        </div>
+                      ))}
+                      {!isLocked && (
+                        <Button
+                          type='button'
+                          variant='ghost'
+                          size='sm'
+                          onClick={() => addOption(qIdx)}
+                          className='h-7 text-xs gap-1'
+                        >
+                          <Plus className='size-3' /> Add Option
+                        </Button>
+                      )}
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            )
+          })}
+        </div>
+      )}
+    </div>
+  )
+}

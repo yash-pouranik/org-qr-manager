@@ -24,6 +24,7 @@ import express from 'express';
 import cors from 'cors';
 import { UrBackendClient } from '@urbackend/sdk';
 import { handleRedirectRequest } from './redirect-engine.js';
+import { registerAssessmentRoutes } from './assessment-routes.js';
 
 const app = express();
 const PORT = process.env.PORT || 3001;
@@ -1834,6 +1835,13 @@ app.post('/api/admin/analytics/simulate-scan', (req, res) => {
     message: `Generated ${count} test scan events.`,
     totalScansNow: inMemoryScans.length,
   });
+});
+
+// Register Assessment System APIs (Admin + Public Runner)
+registerAssessmentRoutes({
+  app,
+  serverUrClient,
+  hasSecretKey: () => Boolean(URBACKEND_SECRET_KEY && URBACKEND_SECRET_KEY.startsWith('sk_live_')),
 });
 
 // Production: Serve static client build (SPA mode)

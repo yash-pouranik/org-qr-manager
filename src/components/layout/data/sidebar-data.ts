@@ -6,6 +6,7 @@ import {
   Users,
   BarChart3,
   Settings,
+  ClipboardCheck,
   ShieldCheck,
   Building,
   HeartHandshake,
@@ -71,6 +72,16 @@ export const sidebarData: SidebarData = {
           title: 'QR Generator',
           url: '/qr-codes/create',
           icon: Sparkles,
+        },
+      ],
+    },
+    {
+      title: 'Assessments',
+      items: [
+        {
+          title: 'Assessments',
+          url: '/assessments',
+          icon: ClipboardCheck,
         },
       ],
     },
