@@ -676,6 +676,7 @@ export function registerAssessmentRoutes({
         'Max Score',
         'Percentage',
         'Total Time (s)',
+        'App/Tab Switches',
         'Status',
         'Submitted At',
         ...textQuestions.map((q, idx) => `Text Q${idx + 1}: ${q.question_text.slice(0, 40)}`),
@@ -694,6 +695,7 @@ export function registerAssessmentRoutes({
           s.max_score ?? 0,
           `${s.percentage ?? 0}%`,
           s.total_time_seconds ?? 0,
+          s.tab_switch_count ?? 0,
           s.status || 'graded',
           s.submitted_at || '',
           ...textQuestions.map((q) => answerMap.get(q.id)?.text_answer || ''),
@@ -724,6 +726,14 @@ export function registerAssessmentRoutes({
 
       const nowMs = Date.now()
       const windowStatus = computeWindowStatus(assessment, nowMs)
+      const questions = await loadQuestionsForAssessment(assessment.id)
+      const totalDurationSeconds = questions.reduce(
+        (sum, q) => sum + Math.max(0, Number(q.time_limit_seconds || 0)),
+        0
+      )
+      const timers = questions.map((q) => Number(q.time_limit_seconds || 0)).filter((t) => t > 0)
+      const minQSec = timers.length > 0 ? Math.min(...timers) : 0
+      const maxQSec = timers.length > 0 ? Math.max(...timers) : 0
 
       res.json({
         success: true,
@@ -734,7 +744,10 @@ export function registerAssessmentRoutes({
           start_at: assessment.settings?.start_at,
           end_at: assessment.settings?.end_at,
           server_now: new Date(nowMs).toISOString(),
-          total_questions: assessment.total_questions,
+          total_questions: questions.length || assessment.total_questions,
+          total_duration_seconds: totalDurationSeconds,
+          min_question_seconds: minQSec,
+          max_question_seconds: maxQSec,
         },
       })
     } catch (err: any) {
@@ -889,6 +902,7 @@ export function registerAssessmentRoutes({
         text_answer = '',
         time_spent_seconds = 0,
         timed_out = false,
+        tab_switch_count,
       } = req.body
 
       const assessment = await loadAssessmentBySlug(req.params.slug)
@@ -972,6 +986,9 @@ export function registerAssessmentRoutes({
         raw_answers: rawAnswers,
         current_question_index: nextIndex,
         current_question_deadline: nextDeadline,
+        ...(typeof tab_switch_count === 'number'
+          ? { tab_switch_count: Math.max(Number(participant.tab_switch_count || 0), tab_switch_count) }
+          : {}),
       })
 
       res.json({
@@ -992,7 +1009,7 @@ export function registerAssessmentRoutes({
 
   app.post('/api/public/assessments/:slug/submit', async (req, res) => {
     try {
-      const { session_token } = req.body
+      const { session_token, tab_switch_count } = req.body
       const assessment = await loadAssessmentBySlug(req.params.slug)
       if (!assessment) {
         return res.status(404).json({ success: false, error: 'Assessment not found' })
@@ -1041,6 +1058,11 @@ export function registerAssessmentRoutes({
 
       const nowIso = new Date().toISOString()
 
+      const finalTabSwitches = Math.max(
+        Number(participant.tab_switch_count || 0),
+        Number(tab_switch_count || 0)
+      )
+
       const subDoc: Omit<AssessmentSubmissionRecord, 'id'> = {
         assessment_id: assessment.id,
         department_id: assessment.department_id,
@@ -1057,6 +1079,7 @@ export function registerAssessmentRoutes({
         has_text_questions: hasTextQuestions,
         status: hasTextQuestions ? 'needs_sheet_review' : 'graded',
         total_time_seconds: totalTimeSeconds,
+        tab_switch_count: finalTabSwitches,
         submitted_at: nowIso,
       }
 

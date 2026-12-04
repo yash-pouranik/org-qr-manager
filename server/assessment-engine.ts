@@ -69,6 +69,7 @@ export interface AssessmentParticipantRecord {
   current_question_index: number
   current_question_deadline: string | null
   raw_answers: RawAnswerEntry[]
+  tab_switch_count?: number
   started_at: string | null
   completed_at: string | null
   created_at: string
@@ -99,6 +100,7 @@ export interface AssessmentSubmissionRecord {
   has_text_questions: boolean
   status: 'graded' | 'needs_sheet_review'
   total_time_seconds: number
+  tab_switch_count?: number
   submitted_at: string
 }
 

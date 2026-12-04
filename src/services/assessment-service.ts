@@ -86,6 +86,7 @@ export interface SubmissionItem {
   has_text_questions: boolean
   status: 'graded' | 'needs_sheet_review'
   total_time_seconds: number
+  tab_switch_count?: number
   submitted_at: string
 }
 
@@ -234,6 +235,9 @@ export const assessmentService = {
       end_at: string
       server_now: string
       total_questions: number
+      total_duration_seconds?: number
+      min_question_seconds?: number
+      max_question_seconds?: number
     }
   },
 
@@ -270,6 +274,7 @@ export const assessmentService = {
       text_answer: string
       time_spent_seconds: number
       timed_out: boolean
+      tab_switch_count?: number
     }
   ) {
     const res = await fetch(apiUrl(`/api/public/assessments/${slug}/answer`), {
@@ -289,11 +294,11 @@ export const assessmentService = {
     }
   },
 
-  async submitFinal(slug: string, session_token: string) {
+  async submitFinal(slug: string, session_token: string, tab_switch_count = 0) {
     const res = await fetch(apiUrl(`/api/public/assessments/${slug}/submit`), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ session_token }),
+      body: JSON.stringify({ session_token, tab_switch_count }),
     })
     const json = await res.json()
     if (!res.ok || !json.success) throw new Error(json.error || 'Submission failed')

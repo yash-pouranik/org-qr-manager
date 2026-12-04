@@ -1,6 +1,17 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import { useParams } from '@tanstack/react-router'
-import { Clock, CheckCircle2, Lock, Sparkles, ArrowRight, AlertTriangle } from 'lucide-react'
+import {
+  Clock,
+  CheckCircle2,
+  Lock,
+  Sparkles,
+  ArrowRight,
+  AlertTriangle,
+  ShieldAlert,
+  RefreshCw,
+  FileQuestion,
+  Play,
+} from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -9,6 +20,15 @@ import { Textarea } from '@/components/ui/textarea'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { AssessmentQuestionItem, assessmentService } from '@/services/assessment-service'
+
+function formatDuration(totalSec: number): string {
+  if (!totalSec || totalSec <= 0) return 'Untimed'
+  const mins = Math.floor(totalSec / 60)
+  const secs = totalSec % 60
+  if (mins === 0) return `${secs} sec`
+  if (secs === 0) return `${mins} min`
+  return `${mins} min ${secs} sec`
+}
 
 export function PublicAssessmentRunner() {
   const { slug } = useParams({ strict: false }) as { slug: string }
@@ -22,6 +42,9 @@ export function PublicAssessmentRunner() {
     end_at: string
     server_now: string
     total_questions: number
+    total_duration_seconds?: number
+    min_question_seconds?: number
+    max_question_seconds?: number
   } | null>(null)
   const [statusError, setStatusError] = useState<string | null>(null)
 
@@ -36,6 +59,14 @@ export function PublicAssessmentRunner() {
   const [questionDeadline, setQuestionDeadline] = useState<string | null>(null)
   const [clockOffsetMs, setClockOffsetMs] = useState(0)
   const [remainingSeconds, setRemainingSeconds] = useState<number | null>(null)
+
+  // App / Tab Switch Proctoring State
+  const switchStorageKey = `asmt_switches_${slug}`
+  const [tabSwitchCount, setTabSwitchCount] = useState<number>(() => {
+    const saved = localStorage.getItem(`asmt_switches_${slug}`)
+    return saved ? Number(saved) || 0 : 0
+  })
+  const lastSwitchAtRef = useRef<number>(0)
 
   // Current Answer State
   const [selectedOptionIds, setSelectedOptionIds] = useState<string[]>([])
@@ -90,10 +121,13 @@ export function PublicAssessmentRunner() {
   )
 
   const handleFinalSubmit = useCallback(
-    async (token: string) => {
+    async (token: string, switchesOverride?: number) => {
       try {
-        const res = await assessmentService.submitFinal(slug, token)
+        const switches =
+          typeof switchesOverride === 'number' ? switchesOverride : tabSwitchCount
+        const res = await assessmentService.submitFinal(slug, token, switches)
         localStorage.removeItem(storageKey)
+        localStorage.removeItem(switchStorageKey)
         setCompletionMessage(
           res.message ||
             'Thank you for completing the assessment! Our team will review the responses and contact the winners.'
@@ -103,8 +137,41 @@ export function PublicAssessmentRunner() {
         toast.error(err.message || 'Final submission failed')
       }
     },
-    [slug, storageKey]
+    [slug, storageKey, switchStorageKey, tabSwitchCount]
   )
+
+  // Track App / Tab Switches ONLY while an active question is running
+  useEffect(() => {
+    if (!question || isCompleted) return
+
+    const recordSwitch = () => {
+      const now = Date.now()
+      // Debounce 800ms so blur + visibilitychange don't double-count a single app switch
+      if (now - lastSwitchAtRef.current < 800) return
+      lastSwitchAtRef.current = now
+
+      setTabSwitchCount((prev) => {
+        const next = prev + 1
+        localStorage.setItem(switchStorageKey, String(next))
+        toast.warning(`App / Tab switch detected (#${next}). This activity is recorded.`)
+        return next
+      })
+    }
+
+    const handleVisibility = () => {
+      if (document.hidden) recordSwitch()
+    }
+    const handleBlur = () => {
+      recordSwitch()
+    }
+
+    document.addEventListener('visibilitychange', handleVisibility)
+    window.addEventListener('blur', handleBlur)
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibility)
+      window.removeEventListener('blur', handleBlur)
+    }
+  }, [question, isCompleted, switchStorageKey])
 
   // Initial status fetch + auto-resume if session exists in localStorage
   useEffect(() => {
@@ -115,7 +182,12 @@ export function PublicAssessmentRunner() {
         setMeta(s)
 
         const saved = localStorage.getItem(storageKey)
-        if (saved && s.window_status !== 'upcoming' && s.window_status !== 'draft') {
+        if (
+          saved &&
+          s.window_status !== 'upcoming' &&
+          s.window_status !== 'draft' &&
+          s.window_status !== 'paused'
+        ) {
           try {
             const parsed = JSON.parse(saved)
             if (parsed.identifier) {
@@ -129,6 +201,7 @@ export function PublicAssessmentRunner() {
           } catch (resumeErr: any) {
             if (resumeErr?.code === 'ALREADY_COMPLETED') {
               localStorage.removeItem(storageKey)
+              localStorage.removeItem(switchStorageKey)
               setCompletionMessage(
                 'Thank you! Your assessment has already been submitted. Our team will contact the winners.'
               )
@@ -143,7 +216,7 @@ export function PublicAssessmentRunner() {
       }
     }
     init()
-  }, [slug, storageKey, applyQuestionPayload, handleFinalSubmit])
+  }, [slug, storageKey, switchStorageKey, applyQuestionPayload, handleFinalSubmit])
 
   // Persist draft answer locally on change
   useEffect(() => {
@@ -167,11 +240,12 @@ export function PublicAssessmentRunner() {
           text_answer: textAnswer,
           time_spent_seconds: timeSpent,
           timed_out: timedOut,
+          tab_switch_count: tabSwitchCount,
         })
         localStorage.removeItem(`asmt_draft_${slug}_${question.id}`)
 
         if (res.done) {
-          await handleFinalSubmit(sessionToken)
+          await handleFinalSubmit(sessionToken, tabSwitchCount)
         } else {
           applyQuestionPayload(res)
         }
@@ -188,6 +262,7 @@ export function PublicAssessmentRunner() {
       slug,
       selectedOptionIds,
       textAnswer,
+      tabSwitchCount,
       handleFinalSubmit,
       applyQuestionPayload,
     ]
@@ -259,12 +334,22 @@ export function PublicAssessmentRunner() {
     }
   }
 
+  const perQuestionTimerLabel =
+    meta?.min_question_seconds && meta?.max_question_seconds
+      ? meta.min_question_seconds === meta.max_question_seconds
+        ? `${meta.min_question_seconds} seconds per question`
+        : `${meta.min_question_seconds}–${meta.max_question_seconds} seconds per question`
+      : 'Per-question server timer'
+
+  const gradientBg =
+    'min-h-screen bg-gradient-to-br from-emerald-950 via-slate-900 to-amber-950/90 text-slate-50 py-8 px-4 flex flex-col items-center justify-center'
+
   if (statusLoading) {
     return (
-      <div className='flex min-h-screen items-center justify-center bg-slate-50 dark:bg-slate-950 p-4'>
-        <div className='text-center space-y-2'>
-          <div className='size-8 animate-spin rounded-full border-2 border-primary border-t-transparent mx-auto' />
-          <p className='text-xs text-muted-foreground'>Loading Assessment...</p>
+      <div className={gradientBg}>
+        <div className='text-center space-y-3'>
+          <div className='size-9 animate-spin rounded-full border-2 border-amber-400 border-t-transparent mx-auto' />
+          <p className='text-xs text-slate-300'>Loading Assessment...</p>
         </div>
       </div>
     )
@@ -272,12 +357,14 @@ export function PublicAssessmentRunner() {
 
   if (statusError || !meta) {
     return (
-      <div className='flex min-h-screen items-center justify-center bg-slate-50 dark:bg-slate-950 p-4'>
-        <Card className='w-full max-w-md text-center'>
+      <div className={gradientBg}>
+        <Card className='w-full max-w-md text-center bg-slate-900/80 border-slate-800 text-slate-100 backdrop-blur-md'>
           <CardHeader>
-            <AlertTriangle className='mx-auto size-10 text-destructive mb-2' />
+            <AlertTriangle className='mx-auto size-10 text-red-400 mb-2' />
             <CardTitle>Assessment Unavailable</CardTitle>
-            <CardDescription>{statusError || 'Invalid assessment link.'}</CardDescription>
+            <CardDescription className='text-slate-300'>
+              {statusError || 'Invalid assessment link.'}
+            </CardDescription>
           </CardHeader>
         </Card>
       </div>
@@ -286,12 +373,16 @@ export function PublicAssessmentRunner() {
 
   if (isCompleted) {
     return (
-      <div className='flex min-h-screen items-center justify-center bg-gradient-to-b from-emerald-50/50 via-slate-50 to-amber-50/30 dark:from-slate-950 dark:to-slate-900 p-4'>
-        <Card className='w-full max-w-md text-center border-emerald-500/30 shadow-md'>
-          <CardHeader>
-            <CheckCircle2 className='mx-auto size-12 text-emerald-600 mb-2' />
-            <CardTitle className='text-xl'>Assessment Submitted!</CardTitle>
-            <CardDescription className='text-sm pt-2'>{completionMessage}</CardDescription>
+      <div className={gradientBg}>
+        <Card className='w-full max-w-md text-center bg-slate-900/85 border-emerald-500/40 text-slate-100 shadow-2xl backdrop-blur-md'>
+          <CardHeader className='space-y-3'>
+            <div className='mx-auto flex size-14 items-center justify-center rounded-full bg-emerald-500/20 text-emerald-400'>
+              <CheckCircle2 className='size-8' />
+            </div>
+            <CardTitle className='text-2xl text-white'>Assessment Submitted!</CardTitle>
+            <CardDescription className='text-sm text-slate-300 leading-relaxed pt-1'>
+              {completionMessage}
+            </CardDescription>
           </CardHeader>
         </Card>
       </div>
@@ -299,76 +390,147 @@ export function PublicAssessmentRunner() {
   }
 
   return (
-    <div className='min-h-screen bg-gradient-to-b from-emerald-50/40 via-slate-50 to-amber-50/30 dark:from-slate-950 dark:to-slate-900 py-8 px-4 flex flex-col items-center justify-center'>
-      <div className='w-full max-w-xl space-y-4'>
-        {/* Header */}
-        <div className='text-center space-y-1'>
-          <div className='inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary'>
-            <Sparkles className='size-3.5 text-amber-500' />
+    <div className={gradientBg}>
+      <div className='w-full max-w-2xl space-y-5'>
+        {/* Top Portal Header */}
+        <div className='text-center space-y-2'>
+          <div className='inline-flex items-center gap-1.5 rounded-full border border-amber-400/30 bg-amber-500/10 px-3.5 py-1 text-xs font-semibold text-amber-300'>
+            <Sparkles className='size-3.5 text-amber-400' />
             <span>Organization Assessment Portal</span>
           </div>
-          <h1 className='text-xl sm:text-2xl font-bold tracking-tight'>{meta.title}</h1>
+          <h1 className='text-2xl sm:text-3xl font-bold tracking-tight text-white'>
+            {meta.title}
+          </h1>
           {!question && meta.description && (
-            <p className='text-xs text-muted-foreground max-w-md mx-auto'>{meta.description}</p>
+            <p className='text-sm text-slate-300 max-w-lg mx-auto'>{meta.description}</p>
           )}
         </div>
 
-        {/* Upcoming / Closed States (when not already in an active session) */}
-        {!question && (meta.window_status === 'upcoming' || meta.window_status === 'draft' || meta.window_status === 'paused') && (
-          <Card className='text-center'>
-            <CardHeader>
-              <Lock className='mx-auto size-9 text-amber-500 mb-1' />
-              <CardTitle className='text-lg'>
-                {meta.window_status === 'paused' ? 'Assessment Paused' : 'Assessment Not Yet Open'}
-              </CardTitle>
-              <CardDescription>
-                {meta.window_status === 'draft'
-                  ? 'This assessment is currently in draft mode.'
-                  : meta.window_status === 'paused'
-                    ? 'This assessment is temporarily paused by the administrator. Please check back shortly.'
-                    : `Opens on ${new Date(meta.start_at).toLocaleString()}`}
-              </CardDescription>
-            </CardHeader>
-          </Card>
-        )}
+        {/* Upcoming / Draft / Paused States */}
+        {!question &&
+          (meta.window_status === 'upcoming' ||
+            meta.window_status === 'draft' ||
+            meta.window_status === 'paused') && (
+            <Card className='text-center bg-slate-900/80 border-slate-800 text-slate-100 backdrop-blur-md shadow-xl'>
+              <CardHeader>
+                <Lock className='mx-auto size-10 text-amber-400 mb-2' />
+                <CardTitle className='text-lg text-white'>
+                  {meta.window_status === 'paused'
+                    ? 'Assessment Paused'
+                    : 'Assessment Not Yet Open'}
+                </CardTitle>
+                <CardDescription className='text-slate-300'>
+                  {meta.window_status === 'draft'
+                    ? 'This assessment is currently in draft mode.'
+                    : meta.window_status === 'paused'
+                      ? 'This assessment is temporarily paused by the administrator. Please check back shortly.'
+                      : `Opens on ${new Date(meta.start_at).toLocaleString()}`}
+                </CardDescription>
+              </CardHeader>
+            </Card>
+          )}
 
         {!question && meta.window_status === 'closed' && (
-          <Card className='text-center'>
+          <Card className='text-center bg-slate-900/80 border-slate-800 text-slate-100 backdrop-blur-md shadow-xl'>
             <CardHeader>
-              <Lock className='mx-auto size-9 text-destructive mb-1' />
-              <CardTitle className='text-lg'>Assessment Window Closed</CardTitle>
-              <CardDescription>
+              <Lock className='mx-auto size-10 text-red-400 mb-2' />
+              <CardTitle className='text-lg text-white'>Assessment Window Closed</CardTitle>
+              <CardDescription className='text-slate-300'>
                 The entry window ended on {new Date(meta.end_at).toLocaleString()}.
               </CardDescription>
             </CardHeader>
           </Card>
         )}
 
-        {/* Phone / Email Verification Gate */}
+        {/* Instructions + Phone/Email Verification Gate */}
         {!question && meta.window_status === 'live' && (
-          <Card className='shadow-md'>
-            <CardHeader>
-              <CardTitle className='text-base'>Participant Verification</CardTitle>
-              <CardDescription className='text-xs'>
-                Enter your registered mobile number (or email) to begin. Total Questions:{' '}
-                <strong>{meta.total_questions}</strong>
+          <Card className='bg-slate-900/85 border-slate-700/80 text-slate-100 shadow-2xl backdrop-blur-md'>
+            <CardHeader className='border-b border-slate-800 pb-4'>
+              <CardTitle className='text-lg text-white'>Test Instructions &amp; Rules</CardTitle>
+              <CardDescription className='text-xs text-slate-300'>
+                Please read all instructions carefully before clicking Start Test.
               </CardDescription>
             </CardHeader>
-            <CardContent>
-              <form onSubmit={handleVerify} className='space-y-4'>
+
+            <CardContent className='space-y-5 pt-5'>
+              {/* Key Metrics Row */}
+              <div className='grid grid-cols-2 gap-3 sm:grid-cols-3'>
+                <div className='rounded-lg border border-slate-700/80 bg-slate-800/60 p-3'>
+                  <div className='flex items-center gap-1.5 text-[11px] text-slate-400'>
+                    <FileQuestion className='size-3.5 text-emerald-400' />
+                    <span>Total Questions</span>
+                  </div>
+                  <div className='mt-1 text-lg font-bold text-white'>{meta.total_questions}</div>
+                </div>
+
+                <div className='rounded-lg border border-slate-700/80 bg-slate-800/60 p-3'>
+                  <div className='flex items-center gap-1.5 text-[11px] text-slate-400'>
+                    <Clock className='size-3.5 text-amber-400' />
+                    <span>Total Test Time</span>
+                  </div>
+                  <div className='mt-1 text-lg font-bold text-white'>
+                    {formatDuration(meta.total_duration_seconds || 0)}
+                  </div>
+                </div>
+
+                <div className='col-span-2 sm:col-span-1 rounded-lg border border-slate-700/80 bg-slate-800/60 p-3'>
+                  <div className='flex items-center gap-1.5 text-[11px] text-slate-400'>
+                    <Clock className='size-3.5 text-sky-400' />
+                    <span>Per Question</span>
+                  </div>
+                  <div className='mt-1 text-xs font-semibold text-white'>
+                    {perQuestionTimerLabel}
+                  </div>
+                </div>
+              </div>
+
+              {/* Detailed Guidelines */}
+              <div className='space-y-2.5 rounded-xl border border-slate-700/80 bg-slate-950/50 p-4 text-xs text-slate-300'>
+                <div className='flex items-start gap-2.5'>
+                  <Clock className='size-4 shrink-0 text-amber-400 mt-0.5' />
+                  <div>
+                    <strong className='text-white'>Strict Per-Question Timer:</strong> Each question has its own countdown timer enforced by the server. When time runs out, your answer is auto-submitted and the test moves to the next question.
+                  </div>
+                </div>
+
+                <div className='flex items-start gap-2.5'>
+                  <RefreshCw className='size-4 shrink-0 text-emerald-400 mt-0.5' />
+                  <div>
+                    <strong className='text-white'>Resume Policy:</strong> If your internet disconnects or you accidentally refresh, re-open this link and enter your registered phone/email to resume from the exact question and remaining server time.
+                  </div>
+                </div>
+
+                <div className='flex items-start gap-2.5'>
+                  <ShieldAlert className='size-4 shrink-0 text-rose-400 mt-0.5' />
+                  <div>
+                    <strong className='text-white'>App &amp; Tab Switch Monitoring:</strong> Switching to another app on your phone, minimizing the browser, or changing tabs is automatically tracked and recorded in your submission report.
+                  </div>
+                </div>
+              </div>
+
+              {/* Phone / Email Form */}
+              <form onSubmit={handleVerify} className='space-y-4 pt-1'>
                 <div className='space-y-1.5'>
-                  <Label htmlFor='participant-id'>Registered Phone Number or Email</Label>
+                  <Label htmlFor='participant-id' className='text-slate-200'>
+                    Registered Mobile Number or Email
+                  </Label>
                   <Input
                     id='participant-id'
                     value={identifier}
                     onChange={(e) => setIdentifier(e.target.value)}
                     placeholder='e.g. 9876543210 or name@example.com'
+                    className='bg-slate-950/70 border-slate-700 text-white placeholder:text-slate-500'
                     required
                   />
                 </div>
-                <Button type='submit' className='w-full gap-1.5' disabled={isVerifying}>
-                  {isVerifying ? 'Verifying...' : 'Start / Resume Assessment'}
-                  <ArrowRight className='size-4' />
+                <Button
+                  type='submit'
+                  size='lg'
+                  className='w-full gap-2 bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-500 hover:to-emerald-400 text-white font-semibold shadow-lg'
+                  disabled={isVerifying}
+                >
+                  <Play className='size-4 fill-current' />
+                  {isVerifying ? 'Verifying & Starting...' : 'Start / Resume Test'}
                 </Button>
               </form>
             </CardContent>
@@ -377,27 +539,35 @@ export function PublicAssessmentRunner() {
 
         {/* Active 1-Question-at-a-Time Runner */}
         {question && (
-          <Card className='shadow-md border-border/80'>
-            <CardHeader className='pb-3 border-b border-border/60'>
-              <div className='flex items-center justify-between gap-2'>
-                <div className='space-y-0.5'>
-                  <Badge variant='outline' className='text-[11px]'>
-                    Question {currentIndex + 1} of {totalQuestions}
-                  </Badge>
-                  <div className='text-[11px] text-muted-foreground'>
-                    Participant: <strong>{participantName}</strong>
+          <Card className='bg-slate-900/90 border-slate-700/80 text-slate-100 shadow-2xl backdrop-blur-md'>
+            <CardHeader className='pb-3 border-b border-slate-800'>
+              <div className='flex flex-wrap items-center justify-between gap-2'>
+                <div className='space-y-1'>
+                  <div className='flex items-center gap-2'>
+                    <Badge className='bg-emerald-600/20 text-emerald-300 border-emerald-500/30 text-[11px]'>
+                      Question {currentIndex + 1} of {totalQuestions}
+                    </Badge>
+                    {tabSwitchCount > 0 && (
+                      <Badge variant='destructive' className='text-[10px] gap-1'>
+                        <ShieldAlert className='size-3' />
+                        Switches: {tabSwitchCount}
+                      </Badge>
+                    )}
+                  </div>
+                  <div className='text-[11px] text-slate-400'>
+                    Participant: <strong className='text-slate-200'>{participantName}</strong>
                   </div>
                 </div>
 
                 {remainingSeconds !== null && (
                   <div
-                    className={`flex items-center gap-1.5 rounded-full px-3 py-1 font-mono text-xs font-bold ${
+                    className={`flex items-center gap-1.5 rounded-full px-3.5 py-1.5 font-mono text-sm font-bold ${
                       remainingSeconds <= 10
-                        ? 'bg-destructive/15 text-destructive animate-pulse'
-                        : 'bg-primary/10 text-primary'
+                        ? 'bg-red-500/20 text-red-300 border border-red-500/40 animate-pulse'
+                        : 'bg-amber-500/15 text-amber-300 border border-amber-500/30'
                     }`}
                   >
-                    <Clock className='size-3.5' />
+                    <Clock className='size-4' />
                     <span>{remainingSeconds}s</span>
                   </div>
                 )}
@@ -405,7 +575,7 @@ export function PublicAssessmentRunner() {
             </CardHeader>
 
             <CardContent className='pt-5 space-y-5'>
-              <div className='text-base font-semibold leading-snug text-foreground'>
+              <div className='text-base sm:text-lg font-semibold leading-snug text-white'>
                 {question.question_text}
               </div>
 
@@ -413,9 +583,7 @@ export function PublicAssessmentRunner() {
                 question.question_type === 'mcq_multiple') && (
                 <div className='space-y-2.5'>
                   {question.question_type === 'mcq_multiple' && (
-                    <p className='text-[11px] text-muted-foreground'>
-                      Select all that apply
-                    </p>
+                    <p className='text-[11px] text-slate-400'>Select all that apply</p>
                   )}
                   {question.options.map((opt) => {
                     const checked = selectedOptionIds.includes(opt.id)
@@ -424,16 +592,16 @@ export function PublicAssessmentRunner() {
                         key={opt.id}
                         type='button'
                         onClick={() => toggleOption(opt.id)}
-                        className={`w-full flex items-center gap-3 rounded-lg border p-3 text-left text-sm transition-all cursor-pointer ${
+                        className={`w-full flex items-center gap-3 rounded-lg border p-3.5 text-left text-sm transition-all cursor-pointer ${
                           checked
-                            ? 'border-primary bg-primary/10 font-medium ring-1 ring-primary/40'
-                            : 'border-border/70 hover:border-primary/40 hover:bg-muted/30'
+                            ? 'border-emerald-400 bg-emerald-500/15 text-white font-medium ring-1 ring-emerald-400/50'
+                            : 'border-slate-700 bg-slate-800/50 text-slate-200 hover:border-slate-500 hover:bg-slate-800'
                         }`}
                       >
                         <span
                           className={`flex size-4 shrink-0 items-center justify-center border ${
                             question.question_type === 'mcq_single' ? 'rounded-full' : 'rounded-sm'
-                          } ${checked ? 'border-primary bg-primary text-primary-foreground' : 'border-muted-foreground/50'}`}
+                          } ${checked ? 'border-emerald-400 bg-emerald-500 text-white' : 'border-slate-500'}`}
                         >
                           {checked && <span className='size-2 rounded-full bg-current' />}
                         </span>
@@ -449,6 +617,7 @@ export function PublicAssessmentRunner() {
                   value={textAnswer}
                   onChange={(e) => setTextAnswer(e.target.value)}
                   placeholder='Type your short answer here...'
+                  className='bg-slate-950/70 border-slate-700 text-white placeholder:text-slate-500'
                 />
               )}
 
@@ -458,6 +627,7 @@ export function PublicAssessmentRunner() {
                   onChange={(e) => setTextAnswer(e.target.value)}
                   placeholder='Write your detailed response here...'
                   rows={5}
+                  className='bg-slate-950/70 border-slate-700 text-white placeholder:text-slate-500'
                 />
               )}
 
@@ -465,7 +635,8 @@ export function PublicAssessmentRunner() {
                 type='button'
                 onClick={() => submitCurrentAnswer(false)}
                 disabled={isSubmittingAnswer}
-                className='w-full gap-1.5'
+                size='lg'
+                className='w-full gap-1.5 bg-gradient-to-r from-emerald-600 to-emerald-500 hover:from-emerald-500 hover:to-emerald-400 text-white font-semibold'
               >
                 {isSubmittingAnswer
                   ? 'Saving...'
