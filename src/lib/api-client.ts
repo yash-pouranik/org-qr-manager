@@ -89,9 +89,13 @@ export function getAuthToken(): string {
  */
 export async function apiFetch(endpoint: string, init: RequestInit = {}): Promise<Response> {
   const token = getAuthToken()
+  const pk = (import.meta.env.VITE_URBACKEND_PUBLISHABLE_KEY || '').trim()
   const headers = new Headers(init.headers)
   if (token && !headers.has('Authorization')) {
     headers.set('Authorization', `Bearer ${token}`)
+  }
+  if (pk && !headers.has('x-publishable-key')) {
+    headers.set('x-publishable-key', pk)
   }
 
   const res = await fetch(apiUrl(endpoint), {
@@ -99,7 +103,12 @@ export async function apiFetch(endpoint: string, init: RequestInit = {}): Promis
     headers,
   })
 
-  if (res.status === 401 && typeof window !== 'undefined' && endpoint.startsWith('/api/admin')) {
+  if (
+    res.status === 401 &&
+    !token &&
+    typeof window !== 'undefined' &&
+    endpoint.startsWith('/api/admin')
+  ) {
     localStorage.removeItem('org_user_profile')
     if (!window.location.pathname.startsWith('/sign-in')) {
       const redirectParam = encodeURIComponent(window.location.pathname + window.location.search)

@@ -1,6 +1,6 @@
 import crypto from 'node:crypto'
 import type { Request, Response, NextFunction } from 'express'
-import type { UrBackendClient } from '@urbackend/sdk'
+import { UrBackendClient } from '@urbackend/sdk'
 
 export type AppRole = 'super_admin' | 'admin' | 'manager' | 'member'
 
@@ -24,6 +24,8 @@ declare global {
 interface AuthMiddlewareDeps {
   authClient: UrBackendClient
   serverUrClient: UrBackendClient
+  urBackendBaseUrl?: string
+  publishableKey?: string
   hasSecretKey: () => boolean
   initialSuperAdminEmail: string
   fallbackUsers?: Array<{
@@ -53,6 +55,8 @@ export function createAuthMiddleware(deps: AuthMiddlewareDeps) {
   const {
     authClient,
     serverUrClient,
+    urBackendBaseUrl = 'https://urbackend-api.onrender.com',
+    publishableKey = '',
     hasSecretKey,
     initialSuperAdminEmail,
     fallbackUsers = [],
@@ -168,7 +172,14 @@ export function createAuthMiddleware(deps: AuthMiddlewareDeps) {
     }
 
     try {
-      const me = (await authClient.auth.me(bearerToken)) as any
+      const headerPk = String(req.headers['x-publishable-key'] || '').trim()
+      const activeClient =
+        !publishableKey && headerPk.startsWith('pk_live_')
+          ? new UrBackendClient({ apiKey: headerPk, baseUrl: urBackendBaseUrl })
+          : authClient
+
+      const meRes = (await activeClient.auth.me(bearerToken)) as any
+      const me = meRes?.user || meRes?.data || meRes
       const email = String(me?.email || '').trim()
       if (!email) {
         return res.status(401).json({

@@ -90,7 +90,7 @@ app.use(
     },
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'x-api-key', 'Accept', 'Origin', 'X-Requested-With'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'x-api-key', 'x-publishable-key', 'Accept', 'Origin', 'X-Requested-With'],
   })
 );
 app.use(express.json());
@@ -312,6 +312,11 @@ app.get('/r/:shortCode', async (req, res) => {
 const { requireAuth } = createAuthMiddleware({
   authClient: authUrClient,
   serverUrClient,
+  urBackendBaseUrl: URBACKEND_BASE_URL,
+  publishableKey:
+    process.env.URBACKEND_PUBLISHABLE_KEY ||
+    process.env.VITE_URBACKEND_PUBLISHABLE_KEY ||
+    '',
   hasSecretKey: () => Boolean(URBACKEND_SECRET_KEY && URBACKEND_SECRET_KEY.startsWith('sk_live_')),
   initialSuperAdminEmail: INITIAL_SUPER_ADMIN_EMAIL,
   fallbackUsers: inMemoryUsers,
