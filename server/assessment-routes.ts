@@ -278,7 +278,7 @@ export function registerAssessmentRoutes({
       let resolvedCreatedBy = String(createdBy || '')
       if (hasSecretKey() && !isObjectId(resolvedCreatedBy)) {
         try {
-          const liveUsers = await dbGetAll('users')
+          const liveUsers = await dbGetAll('user_profiles')
           const lookup = resolvedCreatedBy.trim().toLowerCase()
           const matchedUser = liveUsers.find(
             (u: any) =>

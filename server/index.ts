@@ -645,7 +645,7 @@ app.delete('/api/admin/departments/:id', requireRole(['super_admin', 'admin']), 
 app.get('/api/admin/users', async (_req, res) => {
   if (URBACKEND_SECRET_KEY && URBACKEND_SECRET_KEY.startsWith('sk_live_')) {
     try {
-      const liveUsers = await serverUrClient.db.getAll('users');
+      const liveUsers = await serverUrClient.db.getAll('user_profiles');
       const normalized = (Array.isArray(liveUsers) ? liveUsers : []).map((u: any) => {
         const email = String(u.email || '').trim().toLowerCase();
         const fullName = String(u.full_name || '').trim();
@@ -710,7 +710,7 @@ app.post('/api/admin/users/update-role', requireRole(['super_admin', 'admin']), 
 
   if (URBACKEND_SECRET_KEY && URBACKEND_SECRET_KEY.startsWith('sk_live_')) {
     try {
-      const liveUsers = await serverUrClient.db.getAll('users');
+      const liveUsers = await serverUrClient.db.getAll('user_profiles');
       const targetUser = (Array.isArray(liveUsers) ? liveUsers : []).find(
         (u: any) =>
           String(u._id || u.id) === String(targetUserId) ||
@@ -783,7 +783,7 @@ app.post('/api/admin/users/update-role', requireRole(['super_admin', 'admin']), 
       }
 
       const dbId = String(targetUser._id || targetUser.id);
-      await serverUrClient.db.patch('users', dbId, patchData);
+      await serverUrClient.db.patch('user_profiles', dbId, patchData);
 
       return res.json({
         success: true,
@@ -840,7 +840,7 @@ app.delete('/api/admin/users/:id', requireRole(['super_admin', 'admin']), async 
 
   if (URBACKEND_SECRET_KEY && URBACKEND_SECRET_KEY.startsWith('sk_live_')) {
     try {
-      const liveUsers = await serverUrClient.db.getAll('users');
+      const liveUsers = await serverUrClient.db.getAll('user_profiles');
       const targetUser = (Array.isArray(liveUsers) ? liveUsers : []).find(
         (u: any) =>
           String(u._id || u.id) === String(id) ||
@@ -858,7 +858,7 @@ app.delete('/api/admin/users/:id', requireRole(['super_admin', 'admin']), async 
         });
       }
 
-      await serverUrClient.db.delete('users', String(targetUser._id || targetUser.id));
+      await serverUrClient.db.delete('user_profiles', String(targetUser._id || targetUser.id));
       return res.json({
         success: true,
         message: `User ${targetUser.email} deleted successfully.`,
@@ -960,15 +960,15 @@ app.put('/api/user/profile', async (req, res) => {
         },
       });
 
-      // 2. Also try updating 'users' collection if present
+      // 2. Also try updating 'user_profiles' collection if present
       try {
-        const liveUsers = await serverUrClient.db.getAll('users');
+        const liveUsers = await serverUrClient.db.getAll('user_profiles');
         if (Array.isArray(liveUsers)) {
           const match = liveUsers.find(
             (u: any) => u.email?.toLowerCase() === email.toLowerCase()
           );
           if (match && (match._id || match.id)) {
-            await serverUrClient.db.update('users', match._id || match.id, {
+            await serverUrClient.db.update('user_profiles', match._id || match.id, {
               firstName: user.firstName,
               lastName: user.lastName,
               name: `${user.firstName} ${user.lastName}`.trim(),
@@ -979,7 +979,7 @@ app.put('/api/user/profile', async (req, res) => {
           }
         }
       } catch {
-        // 'users' collection might be managed via urBackend auth table
+        // 'user_profiles' collection might be managed via urBackend auth table
       }
     } catch (urErr) {
       console.error('Error syncing profile update to urBackend:', urErr);

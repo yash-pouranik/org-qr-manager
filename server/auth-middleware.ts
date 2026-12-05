@@ -72,50 +72,65 @@ export function createAuthMiddleware(deps: AuthMiddlewareDeps) {
       normalizedEmail === initialSuperAdminEmail.trim().toLowerCase()
 
     if (hasSecretKey()) {
-      const live = await serverUrClient.db.getAll('users')
-      const usersList = Array.isArray(live) ? live : []
-
-      const matched = usersList.find(
-        (u: any) =>
-          String(u.email || '').trim().toLowerCase() === normalizedEmail ||
-          (authUserId && String(u.auth_id || '') === authUserId)
-      )
-
-      if (matched) {
-        const rawDept = matched.department_id || matched.departmentId
-        return {
-          role: isInitialSuperAdmin ? 'super_admin' : ((matched.role as AppRole) || 'member'),
-          department_id: rawDept ? String(rawDept) : null,
-          status: String(matched.status || 'active'),
-        }
-      }
-
-      // Auto-sync authenticated urBackend user into `users` collection as single source of truth
-      const fullName = String(me?.name || me?.username || email.split('@')[0]).trim()
-      const parts = fullName.split(/\s+/)
-      const initialRole: AppRole = isInitialSuperAdmin ? 'super_admin' : 'member'
       try {
-        await serverUrClient.db.insert('users', {
-          auth_id: authUserId || normalizedEmail,
-          email: normalizedEmail,
-          full_name: fullName,
-          firstName: me?.firstName || parts[0] || '',
-          lastName: me?.lastName || parts.slice(1).join(' ') || '',
-          username: me?.username || normalizedEmail.split('@')[0],
-          phoneNumber: me?.phoneNumber || me?.phone || '',
+        const live = await serverUrClient.db.getAll('user_profiles')
+        const usersList = Array.isArray(live) ? live : []
+
+        const matched = usersList.find(
+          (u: any) =>
+            String(u.email || '').trim().toLowerCase() === normalizedEmail ||
+            (authUserId && String(u.auth_id || '') === authUserId)
+        )
+
+        if (matched) {
+          const rawDept = matched.department_id || matched.departmentId
+          return {
+            role: isInitialSuperAdmin ? 'super_admin' : ((matched.role as AppRole) || 'member'),
+            department_id: rawDept ? String(rawDept) : null,
+            status: String(matched.status || 'active'),
+          }
+        }
+
+        // Auto-sync authenticated urBackend user into `user_profiles` collection
+        const fullName = String(me?.name || me?.username || email.split('@')[0]).trim()
+        const parts = fullName.split(/\s+/)
+        const initialRole: AppRole = isInitialSuperAdmin ? 'super_admin' : 'member'
+        await serverUrClient.db
+          .insert('user_profiles', {
+            auth_id: authUserId || normalizedEmail,
+            email: normalizedEmail,
+            full_name: fullName,
+            firstName: me?.firstName || parts[0] || '',
+            lastName: me?.lastName || parts.slice(1).join(' ') || '',
+            username: me?.username || normalizedEmail.split('@')[0],
+            phoneNumber: me?.phoneNumber || me?.phone || '',
+            role: initialRole,
+            department_id: null,
+            department_name: isInitialSuperAdmin ? 'All Departments' : 'Unassigned',
+            status: 'active',
+          })
+          .catch((syncErr: any) => {
+            console.warn(
+              '[AuthMiddleware] Could not sync into user_profiles collection:',
+              syncErr?.message || syncErr
+            )
+          })
+
+        return {
           role: initialRole,
           department_id: null,
-          department_name: isInitialSuperAdmin ? 'All Departments' : 'Unassigned',
           status: 'active',
-        })
-      } catch (syncErr) {
-        console.error('[AuthMiddleware] Failed to auto-sync user into users collection:', syncErr)
-      }
-
-      return {
-        role: initialRole,
-        department_id: null,
-        status: 'active',
+        }
+      } catch (lookupErr: any) {
+        console.warn(
+          '[AuthMiddleware] user_profiles lookup skipped:',
+          lookupErr?.message || lookupErr
+        )
+        return {
+          role: isInitialSuperAdmin ? 'super_admin' : ((me?.role as AppRole) || 'member'),
+          department_id: null,
+          status: 'active',
+        }
       }
     }
 
