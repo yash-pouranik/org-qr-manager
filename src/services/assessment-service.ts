@@ -251,8 +251,8 @@ export const assessmentService = {
   },
 
   async resetParticipantAttempt(assessmentId: string, participantId: string): Promise<void> {
-    const res = await fetch(
-      apiUrl(`/api/admin/assessments/${assessmentId}/participants/${participantId}/reset`),
+    const res = await apiFetch(
+      `/api/admin/assessments/${assessmentId}/participants/${participantId}/reset`,
       { method: 'POST' }
     )
     const json = await res.json()
@@ -355,8 +355,8 @@ export const assessmentService = {
     submissionId: string,
     grades: Array<{ question_id: string; points_awarded: number }>
   ): Promise<SubmissionItem> {
-    const res = await fetch(
-      apiUrl(`/api/admin/assessments/${assessmentId}/submissions/${submissionId}/grade`),
+    const res = await apiFetch(
+      `/api/admin/assessments/${assessmentId}/submissions/${submissionId}/grade`,
       {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },

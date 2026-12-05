@@ -61,8 +61,7 @@ export const qrService = {
       if (params?.category) q.append('category', params.category)
       if (params?.search) q.append('search', params.search)
 
-      const url = apiUrl(`/api/admin/qr-codes${q.toString() ? `?${q.toString()}` : ''}`)
-      const res = await fetch(url)
+      const res = await apiFetch(`/api/admin/qr-codes${q.toString() ? `?${q.toString()}` : ''}`)
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
       const data = await res.json()
       if (data && data.success && Array.isArray(data.data)) {
