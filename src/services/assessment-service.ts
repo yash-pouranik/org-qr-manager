@@ -5,6 +5,7 @@ export type QuestionType = 'mcq_single' | 'mcq_multiple' | 'short_text' | 'long_
 export interface AssessmentOption {
   id: string
   text: string
+  text_hi?: string
   is_correct?: boolean
 }
 
@@ -14,6 +15,7 @@ export interface AssessmentQuestionItem {
   order_index: number
   question_type: QuestionType
   question_text: string
+  question_text_hi?: string
   time_limit_seconds: number
   points: number
   options: AssessmentOption[]
@@ -35,7 +37,9 @@ export interface AiGradingSettings {
 export interface AssessmentItem {
   id: string
   title: string
+  title_hi?: string
   description: string
+  description_hi?: string
   slug: string
   department_id: string
   department_name: string
@@ -318,6 +322,28 @@ export const assessmentService = {
     const json = await res.json()
     if (!res.ok || !json.success) throw new Error(json.error || 'AI generation failed')
     return json.data || []
+  },
+
+  async translateQuestionsToHindi(
+    id: string,
+    questions: AssessmentQuestionItem[]
+  ): Promise<{
+    title_hi: string
+    description_hi: string
+    questions: Array<{
+      id: string
+      question_text_hi: string
+      options: Array<{ id: string; text_hi: string }>
+    }>
+  }> {
+    const res = await apiFetch(`/api/admin/assessments/${id}/ai/translate-hindi`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ questions }),
+    })
+    const json = await res.json()
+    if (!res.ok || !json.success) throw new Error(json.error || 'Hindi translation failed')
+    return json.data
   },
 
   async triggerAiGrading(

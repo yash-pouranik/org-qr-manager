@@ -324,3 +324,94 @@ export async function evaluateTextAnswerWithAI(
     ai_criteria_scores: mappedCriteria,
   }
 }
+
+export interface TranslateToHindiInput {
+  title: string
+  description: string
+  questions: Array<{
+    id: string
+    question_text: string
+    options: Array<{ id: string; text: string }>
+  }>
+}
+
+export interface TranslateToHindiOutput {
+  title_hi: string
+  description_hi: string
+  questions: Array<{
+    id: string
+    question_text_hi: string
+    options: Array<{ id: string; text_hi: string }>
+  }>
+}
+
+/**
+ * Translates an assessment's title, description, questions, and options into natural Hindi (Devanagari).
+ */
+export async function translateAssessmentToHindiWithAI(
+  input: TranslateToHindiInput
+): Promise<TranslateToHindiOutput> {
+  const client = getOpenAiClient()
+
+  const systemPrompt = [
+    'You are an expert bilingual translator (English to natural, clear Hindi in Devanagari script).',
+    'Translate the assessment title, description, every question, and every option accurately into Hindi.',
+    'Preserve technical terms or proper nouns cleanly in Hindi/Hinglish where appropriate so test-takers understand easily.',
+    'Keep every question id and option id EXACTLY identical to the input.',
+  ].join('\n')
+
+  const response = await client.chat.completions.create({
+    model: AI_MODEL,
+    messages: [
+      { role: 'system', content: systemPrompt },
+      { role: 'user', content: JSON.stringify(input) },
+    ],
+    response_format: {
+      type: 'json_schema',
+      json_schema: {
+        name: 'assessment_hindi_translation',
+        strict: true,
+        schema: {
+          type: 'object',
+          additionalProperties: false,
+          properties: {
+            title_hi: { type: 'string' },
+            description_hi: { type: 'string' },
+            questions: {
+              type: 'array',
+              items: {
+                type: 'object',
+                additionalProperties: false,
+                properties: {
+                  id: { type: 'string' },
+                  question_text_hi: { type: 'string' },
+                  options: {
+                    type: 'array',
+                    items: {
+                      type: 'object',
+                      additionalProperties: false,
+                      properties: {
+                        id: { type: 'string' },
+                        text_hi: { type: 'string' },
+                      },
+                      required: ['id', 'text_hi'],
+                    },
+                  },
+                },
+                required: ['id', 'question_text_hi', 'options'],
+              },
+            },
+          },
+          required: ['title_hi', 'description_hi', 'questions'],
+        },
+      },
+    },
+  })
+
+  const content = response.choices[0]?.message?.content
+  if (!content) {
+    throw new Error('AI returned an empty translation response.')
+  }
+
+  return JSON.parse(content) as TranslateToHindiOutput
+}

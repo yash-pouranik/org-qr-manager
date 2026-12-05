@@ -16,7 +16,11 @@ import {
 } from './assessment-engine'
 import { assessmentEmailQueue } from './email-queue'
 import { aiGradingQueue } from './ai-grading-queue'
-import { generateAssessmentQuestionsWithAI, hasOpenAiKey } from './ai-service'
+import {
+  generateAssessmentQuestionsWithAI,
+  hasOpenAiKey,
+  translateAssessmentToHindiWithAI,
+} from './ai-service'
 import { requireRole } from './auth-middleware'
 
 interface RegisterAssessmentDeps {
@@ -469,6 +473,7 @@ export function registerAssessmentRoutes({
           order_index: idx,
           question_type: qType,
           question_text: String(q.question_text || '').trim(),
+          question_text_hi: String(q.question_text_hi || '').trim(),
           time_limit_seconds: Math.max(0, Number(q.time_limit_seconds || 0)),
           points: pts,
           rubric: isTextType ? String(q.rubric || '').trim() : '',
@@ -479,6 +484,7 @@ export function registerAssessmentRoutes({
                   .map((o: any, oIdx: number) => ({
                     id: String(o.id || `opt_${idx}_${oIdx}_${Date.now()}`),
                     text: String(o.text || '').trim(),
+                    text_hi: String(o.text_hi || '').trim(),
                     is_correct: Boolean(o.is_correct),
                   }))
               : [],
@@ -819,6 +825,53 @@ export function registerAssessmentRoutes({
     }
   })
 
+  // AI Translate Assessment & Questions to Hindi (OpenAI gpt-6-luna)
+  app.post('/api/admin/assessments/:id/ai/translate-hindi', requireRole(['super_admin', 'admin', 'manager']), async (req, res) => {
+    try {
+      if (!hasOpenAiKey()) {
+        return res.status(400).json({
+          success: false,
+          error: 'OPENAI_API_KEY is not configured on the backend server.',
+        })
+      }
+      const id = String(req.params.id)
+      const assessment = await dbGetOne('assessments', id)
+      if (!assessment) {
+        return res.status(404).json({ success: false, error: 'Assessment not found' })
+      }
+
+      const incomingQuestions = Array.isArray(req.body?.questions)
+        ? req.body.questions
+        : await loadQuestionsForAssessment(id)
+
+      const translated = await translateAssessmentToHindiWithAI({
+        title: String(assessment.title || ''),
+        description: String(assessment.description || ''),
+        questions: incomingQuestions.map((q: any) => ({
+          id: String(q.id),
+          question_text: String(q.question_text || ''),
+          options: Array.isArray(q.options)
+            ? q.options.map((o: any) => ({
+                id: String(o.id),
+                text: String(o.text || ''),
+              }))
+            : [],
+        })),
+      })
+
+      await dbPatch('assessments', id, {
+        title_hi: translated.title_hi,
+        description_hi: translated.description_hi,
+        updated_at: new Date().toISOString(),
+      })
+      await invalidateAssessmentCache(id, assessment.slug)
+
+      res.json({ success: true, data: translated })
+    } catch (err: any) {
+      res.status(500).json({ success: false, error: err?.message || 'Hindi translation failed' })
+    }
+  })
+
   // AI Grading Queue Trigger (LLM-as-a-Judge for short_text & long_text)
   app.post('/api/admin/assessments/:id/ai/grade-pending', requireRole(['super_admin', 'admin', 'manager']), async (req, res) => {
     try {
@@ -1031,7 +1084,9 @@ export function registerAssessmentRoutes({
         success: true,
         data: {
           title: assessment.title,
+          title_hi: assessment.title_hi || '',
           description: assessment.description,
+          description_hi: assessment.description_hi || '',
           window_status: windowStatus,
           start_at: assessment.settings?.start_at,
           end_at: assessment.settings?.end_at,

@@ -5,6 +5,7 @@ export type QuestionType = 'mcq_single' | 'mcq_multiple' | 'short_text' | 'long_
 export interface QuestionOption {
   id: string
   text: string
+  text_hi?: string
   is_correct: boolean
 }
 
@@ -14,6 +15,7 @@ export interface AssessmentQuestion {
   order_index: number
   question_type: QuestionType
   question_text: string
+  question_text_hi?: string
   time_limit_seconds: number
   points: number
   options: QuestionOption[]
@@ -44,7 +46,9 @@ export interface AssessmentSettings {
 export interface AssessmentRecord {
   id: string
   title: string
+  title_hi?: string
   description: string
+  description_hi?: string
   slug: string
   department_id: string
   department_name: string
@@ -169,11 +173,13 @@ export function sanitizeQuestionForClient(q: AssessmentQuestion) {
     order_index: q.order_index,
     question_type: q.question_type,
     question_text: q.question_text,
+    question_text_hi: q.question_text_hi || '',
     time_limit_seconds: Number(q.time_limit_seconds || 0),
     points: Number(q.points || 0),
     options: (q.options || []).map((opt) => ({
       id: opt.id,
       text: opt.text,
+      text_hi: opt.text_hi || '',
     })),
   }
 }

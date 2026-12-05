@@ -11,6 +11,7 @@ import {
   RefreshCw,
   FileQuestion,
   Play,
+  Languages,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -20,23 +21,34 @@ import { Textarea } from '@/components/ui/textarea'
 import { Badge } from '@/components/ui/badge'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { AssessmentQuestionItem, assessmentService } from '@/services/assessment-service'
-
-function formatDuration(totalSec: number): string {
-  if (!totalSec || totalSec <= 0) return 'Untimed'
-  const mins = Math.floor(totalSec / 60)
-  const secs = totalSec % 60
-  if (mins === 0) return `${secs} sec`
-  if (secs === 0) return `${mins} min`
-  return `${mins} min ${secs} sec`
-}
+import {
+  RUNNER_TRANSLATIONS,
+  RunnerLanguage,
+  formatRunnerDuration,
+} from './runner-i18n'
 
 export function PublicAssessmentRunner() {
   const { slug } = useParams({ strict: false }) as { slug: string }
 
+  const langStorageKey = `asmt_lang_${slug}`
+  const [lang, setLang] = useState<RunnerLanguage>(() => {
+    const saved = localStorage.getItem(`asmt_lang_${slug}`)
+    return saved === 'hi' ? 'hi' : 'en'
+  })
+
+  const updateLang = (next: RunnerLanguage) => {
+    setLang(next)
+    localStorage.setItem(langStorageKey, next)
+  }
+
+  const t = RUNNER_TRANSLATIONS[lang]
+
   const [statusLoading, setStatusLoading] = useState(true)
   const [meta, setMeta] = useState<{
     title: string
+    title_hi?: string
     description: string
+    description_hi?: string
     window_status: 'draft' | 'upcoming' | 'live' | 'paused' | 'closed'
     start_at: string
     end_at: string
@@ -152,7 +164,7 @@ export function PublicAssessmentRunner() {
       setTabSwitchCount((prev) => {
         const next = prev + 1
         localStorage.setItem(switchStorageKey, String(next))
-        toast.warning(`App / Tab switch detected (#${next}). This activity is recorded.`)
+        toast.warning(RUNNER_TRANSLATIONS[lang].switchToast(next))
         return next
       })
     }
@@ -299,7 +311,7 @@ export function PublicAssessmentRunner() {
   const handleVerify = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!identifier.trim()) {
-      toast.error('Please enter your registered phone number or email.')
+      toast.error(t.identifierRequired)
       return
     }
     try {
@@ -316,9 +328,7 @@ export function PublicAssessmentRunner() {
       }
     } catch (err: any) {
       if (err?.code === 'ALREADY_COMPLETED') {
-        setCompletionMessage(
-          'Thank you! You have already submitted this assessment. Our team will contact the winners.'
-        )
+        setCompletionMessage(t.alreadySubmitted)
         setIsCompleted(true)
       } else {
         toast.error(err.message || 'Verification failed')
@@ -342,19 +352,55 @@ export function PublicAssessmentRunner() {
   const perQuestionTimerLabel =
     meta?.min_question_seconds && meta?.max_question_seconds
       ? meta.min_question_seconds === meta.max_question_seconds
-        ? `${meta.min_question_seconds} sec / question`
-        : `${meta.min_question_seconds}–${meta.max_question_seconds} sec / question`
-      : 'Per-question server timer'
+        ? `${meta.min_question_seconds} ${t.secPerQuestion}`
+        : `${meta.min_question_seconds}–${meta.max_question_seconds} ${t.secPerQuestion}`
+      : t.perQuestionFallback
+
+  const displayTitle =
+    lang === 'hi' && meta?.title_hi?.trim() ? meta.title_hi : meta?.title || ''
+  const displayDescription =
+    lang === 'hi' && meta?.description_hi?.trim()
+      ? meta.description_hi
+      : meta?.description || ''
 
   const brightGradientBg =
-    'min-h-screen bg-gradient-to-br from-emerald-100 via-amber-50 to-orange-100 text-stone-900 py-8 px-4 flex flex-col items-center justify-center'
+    'relative min-h-screen bg-gradient-to-br from-emerald-100 via-amber-50 to-orange-100 text-stone-900 py-14 px-4 flex flex-col items-center justify-center'
+
+  const LanguageTogglePill = (
+    <div className='fixed top-4 right-4 z-50 flex items-center gap-1 rounded-full border border-emerald-300/80 bg-white/95 p-1 shadow-md backdrop-blur-sm'>
+      <Languages className='size-3.5 text-emerald-700 ml-2 mr-1' />
+      <button
+        type='button'
+        onClick={() => updateLang('en')}
+        className={`rounded-full px-3 py-1 text-xs font-semibold transition-colors cursor-pointer ${
+          lang === 'en'
+            ? 'bg-emerald-700 text-white'
+            : 'text-stone-700 hover:bg-emerald-50'
+        }`}
+      >
+        English
+      </button>
+      <button
+        type='button'
+        onClick={() => updateLang('hi')}
+        className={`rounded-full px-3 py-1 text-xs font-semibold transition-colors cursor-pointer ${
+          lang === 'hi'
+            ? 'bg-emerald-700 text-white'
+            : 'text-stone-700 hover:bg-emerald-50'
+        }`}
+      >
+        हिंदी
+      </button>
+    </div>
+  )
 
   if (statusLoading) {
     return (
       <div className={brightGradientBg}>
+        {LanguageTogglePill}
         <div className='text-center space-y-3'>
           <div className='size-9 animate-spin rounded-full border-2 border-emerald-700 border-t-transparent mx-auto' />
-          <p className='text-xs font-medium text-emerald-900'>Loading Assessment...</p>
+          <p className='text-xs font-medium text-emerald-900'>{t.loading}</p>
         </div>
       </div>
     )
@@ -363,12 +409,13 @@ export function PublicAssessmentRunner() {
   if (statusError || !meta) {
     return (
       <div className={brightGradientBg}>
+        {LanguageTogglePill}
         <Card className='w-full max-w-md text-center bg-white/95 border-red-200 text-stone-900 shadow-xl'>
           <CardHeader>
             <AlertTriangle className='mx-auto size-10 text-red-600 mb-2' />
-            <CardTitle>Assessment Unavailable</CardTitle>
+            <CardTitle>{t.unavailableTitle}</CardTitle>
             <CardDescription className='text-stone-600'>
-              {statusError || 'Invalid assessment link.'}
+              {statusError || t.invalidLink}
             </CardDescription>
           </CardHeader>
         </Card>
@@ -379,14 +426,15 @@ export function PublicAssessmentRunner() {
   if (isCompleted) {
     return (
       <div className={brightGradientBg}>
+        {LanguageTogglePill}
         <Card className='w-full max-w-md text-center bg-white/95 border-emerald-300 text-stone-900 shadow-xl'>
           <CardHeader className='space-y-3'>
             <div className='mx-auto flex size-14 items-center justify-center rounded-full bg-emerald-100 text-emerald-700'>
               <CheckCircle2 className='size-8' />
             </div>
-            <CardTitle className='text-2xl text-emerald-950'>Assessment Submitted!</CardTitle>
+            <CardTitle className='text-2xl text-emerald-950'>{t.submittedTitle}</CardTitle>
             <CardDescription className='text-sm text-stone-600 leading-relaxed pt-1'>
-              {completionMessage}
+              {lang === 'hi' ? t.submittedDefault : completionMessage || t.submittedDefault}
             </CardDescription>
           </CardHeader>
         </Card>
@@ -396,18 +444,19 @@ export function PublicAssessmentRunner() {
 
   return (
     <div className={brightGradientBg}>
+      {LanguageTogglePill}
       <div className='w-full max-w-2xl space-y-5'>
         {/* Top Portal Header */}
         <div className='text-center space-y-2'>
           <div className='inline-flex items-center gap-1.5 rounded-full border border-amber-400/60 bg-white/80 px-3.5 py-1 text-xs font-semibold text-amber-800 shadow-xs'>
             <Sparkles className='size-3.5 text-amber-500' />
-            <span>Organization Assessment Portal</span>
+            <span>{t.portalBadge}</span>
           </div>
           <h1 className='text-2xl sm:text-3xl font-bold tracking-tight text-emerald-950'>
-            {meta.title}
+            {displayTitle}
           </h1>
-          {!question && meta.description && (
-            <p className='text-sm text-stone-700 max-w-lg mx-auto'>{meta.description}</p>
+          {!question && displayDescription && (
+            <p className='text-sm text-stone-700 max-w-lg mx-auto'>{displayDescription}</p>
           )}
         </div>
 
@@ -420,16 +469,14 @@ export function PublicAssessmentRunner() {
               <CardHeader>
                 <Lock className='mx-auto size-10 text-amber-600 mb-2' />
                 <CardTitle className='text-lg text-emerald-950'>
-                  {meta.window_status === 'paused'
-                    ? 'Assessment Paused'
-                    : 'Assessment Not Yet Open'}
+                  {meta.window_status === 'paused' ? t.pausedTitle : t.notOpenTitle}
                 </CardTitle>
                 <CardDescription className='text-stone-600'>
                   {meta.window_status === 'draft'
-                    ? 'This assessment is currently in draft mode.'
+                    ? t.draftDesc
                     : meta.window_status === 'paused'
-                      ? 'This assessment is temporarily paused by the administrator. Please check back shortly.'
-                      : `Opens on ${new Date(meta.start_at).toLocaleString()}`}
+                      ? t.pausedDesc
+                      : `${t.opensOn} ${new Date(meta.start_at).toLocaleString()}`}
                 </CardDescription>
               </CardHeader>
             </Card>
@@ -439,9 +486,9 @@ export function PublicAssessmentRunner() {
           <Card className='text-center bg-white/95 border-red-200 text-stone-900 shadow-xl'>
             <CardHeader>
               <Lock className='mx-auto size-10 text-red-600 mb-2' />
-              <CardTitle className='text-lg text-stone-900'>Assessment Window Closed</CardTitle>
+              <CardTitle className='text-lg text-stone-900'>{t.closedTitle}</CardTitle>
               <CardDescription className='text-stone-600'>
-                The entry window ended on {new Date(meta.end_at).toLocaleString()}.
+                {t.closedDesc} {new Date(meta.end_at).toLocaleString()}.
               </CardDescription>
             </CardHeader>
           </Card>
@@ -452,20 +499,52 @@ export function PublicAssessmentRunner() {
           <Card className='bg-white/95 border-emerald-200/80 text-stone-900 shadow-xl'>
             <CardHeader className='border-b border-emerald-100 pb-4'>
               <CardTitle className='text-lg text-emerald-950'>
-                Test Instructions &amp; Rules
+                {t.instructionsTitle}
               </CardTitle>
               <CardDescription className='text-xs text-stone-600'>
-                Please read all instructions carefully before clicking Start Test.
+                {t.instructionsSubtitle}
               </CardDescription>
             </CardHeader>
 
             <CardContent className='space-y-5 pt-5'>
+              {/* Prominent Start-Time Language Choice */}
+              <div className='flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50/60 p-3'>
+                <div className='flex items-center gap-2 text-xs font-semibold text-emerald-950'>
+                  <Languages className='size-4 text-emerald-700' />
+                  <span>{t.chooseLangLabel}</span>
+                </div>
+                <div className='flex items-center gap-1.5'>
+                  <Button
+                    type='button'
+                    size='sm'
+                    variant={lang === 'en' ? 'default' : 'outline'}
+                    onClick={() => updateLang('en')}
+                    className={`h-8 text-xs cursor-pointer ${
+                      lang === 'en' ? 'bg-emerald-700 hover:bg-emerald-800 text-white' : ''
+                    }`}
+                  >
+                    English
+                  </Button>
+                  <Button
+                    type='button'
+                    size='sm'
+                    variant={lang === 'hi' ? 'default' : 'outline'}
+                    onClick={() => updateLang('hi')}
+                    className={`h-8 text-xs cursor-pointer ${
+                      lang === 'hi' ? 'bg-emerald-700 hover:bg-emerald-800 text-white' : ''
+                    }`}
+                  >
+                    हिंदी (Hindi)
+                  </Button>
+                </div>
+              </div>
+
               {/* Key Metrics Row */}
               <div className='grid grid-cols-2 gap-3 sm:grid-cols-3'>
                 <div className='rounded-xl border border-emerald-200 bg-emerald-50/70 p-3'>
                   <div className='flex items-center gap-1.5 text-[11px] font-medium text-emerald-800'>
                     <FileQuestion className='size-3.5 text-emerald-700' />
-                    <span>Total Questions</span>
+                    <span>{t.totalQuestions}</span>
                   </div>
                   <div className='mt-1 text-lg font-bold text-emerald-950'>
                     {meta.total_questions}
@@ -475,17 +554,17 @@ export function PublicAssessmentRunner() {
                 <div className='rounded-xl border border-amber-200 bg-amber-50/80 p-3'>
                   <div className='flex items-center gap-1.5 text-[11px] font-medium text-amber-900'>
                     <Clock className='size-3.5 text-amber-600' />
-                    <span>Total Test Time</span>
+                    <span>{t.totalTestTime}</span>
                   </div>
                   <div className='mt-1 text-lg font-bold text-amber-950'>
-                    {formatDuration(meta.total_duration_seconds || 0)}
+                    {formatRunnerDuration(meta.total_duration_seconds || 0, lang)}
                   </div>
                 </div>
 
                 <div className='col-span-2 sm:col-span-1 rounded-xl border border-orange-200 bg-orange-50/70 p-3'>
                   <div className='flex items-center gap-1.5 text-[11px] font-medium text-orange-900'>
                     <Clock className='size-3.5 text-orange-600' />
-                    <span>Per Question</span>
+                    <span>{t.perQuestion}</span>
                   </div>
                   <div className='mt-1 text-xs font-bold text-orange-950'>
                     {perQuestionTimerLabel}
@@ -498,21 +577,21 @@ export function PublicAssessmentRunner() {
                 <div className='flex items-start gap-2.5'>
                   <Clock className='size-4 shrink-0 text-amber-600 mt-0.5' />
                   <div>
-                    <strong className='text-stone-900'>Strict Per-Question Timer:</strong> Each question has its own countdown timer enforced by the server. When time runs out, your answer is auto-submitted and the test moves to the next question.
+                    <strong className='text-stone-900'>{t.timerRuleTitle}</strong> {t.timerRuleDesc}
                   </div>
                 </div>
 
                 <div className='flex items-start gap-2.5'>
                   <RefreshCw className='size-4 shrink-0 text-emerald-700 mt-0.5' />
                   <div>
-                    <strong className='text-stone-900'>Resume Policy:</strong> If your internet disconnects or you accidentally refresh, re-open this link and enter your registered phone/email to resume from the exact question and remaining server time.
+                    <strong className='text-stone-900'>{t.resumeRuleTitle}</strong> {t.resumeRuleDesc}
                   </div>
                 </div>
 
                 <div className='flex items-start gap-2.5'>
                   <ShieldAlert className='size-4 shrink-0 text-red-600 mt-0.5' />
                   <div>
-                    <strong className='text-stone-900'>App &amp; Tab Switch Monitoring:</strong> Switching to another app on your phone, minimizing the browser, or changing tabs is automatically tracked and recorded in your submission report.
+                    <strong className='text-stone-900'>{t.proctorRuleTitle}</strong> {t.proctorRuleDesc}
                   </div>
                 </div>
               </div>
@@ -521,13 +600,13 @@ export function PublicAssessmentRunner() {
               <form onSubmit={handleVerify} className='space-y-4 pt-1'>
                 <div className='space-y-1.5'>
                   <Label htmlFor='participant-id' className='text-stone-800 font-medium'>
-                    Registered Mobile Number or Email
+                    {t.identifierLabel}
                   </Label>
                   <Input
                     id='participant-id'
                     value={identifier}
                     onChange={(e) => setIdentifier(e.target.value)}
-                    placeholder='e.g. 9876543210 or name@example.com'
+                    placeholder={t.identifierPlaceholder}
                     className='bg-white border-stone-300 text-stone-900 placeholder:text-stone-400'
                     required
                   />
@@ -539,7 +618,7 @@ export function PublicAssessmentRunner() {
                   disabled={isVerifying}
                 >
                   <Play className='size-4 fill-current' />
-                  {isVerifying ? 'Verifying & Starting...' : 'Start / Resume Test'}
+                  {isVerifying ? t.verifyingBtn : t.startBtn}
                 </Button>
               </form>
             </CardContent>
@@ -554,17 +633,17 @@ export function PublicAssessmentRunner() {
                 <div className='space-y-1'>
                   <div className='flex items-center gap-2'>
                     <Badge className='bg-emerald-100 text-emerald-800 border-emerald-300 text-[11px]'>
-                      Question {currentIndex + 1} of {totalQuestions}
+                      {t.questionOf(currentIndex + 1, totalQuestions)}
                     </Badge>
                     {tabSwitchCount > 0 && (
                       <Badge variant='destructive' className='text-[10px] gap-1'>
                         <ShieldAlert className='size-3' />
-                        Switches: {tabSwitchCount}
+                        {t.switchesBadge(tabSwitchCount)}
                       </Badge>
                     )}
                   </div>
                   <div className='text-[11px] text-stone-600'>
-                    Participant: <strong className='text-stone-900'>{participantName}</strong>
+                    {t.participantLabel} <strong className='text-stone-900'>{participantName}</strong>
                   </div>
                 </div>
 
@@ -585,17 +664,21 @@ export function PublicAssessmentRunner() {
 
             <CardContent className='pt-5 space-y-5'>
               <div className='text-base sm:text-lg font-semibold leading-snug text-stone-900'>
-                {question.question_text}
+                {lang === 'hi' && question.question_text_hi?.trim()
+                  ? question.question_text_hi
+                  : question.question_text}
               </div>
 
               {(question.question_type === 'mcq_single' ||
                 question.question_type === 'mcq_multiple') && (
                 <div className='space-y-2.5'>
                   {question.question_type === 'mcq_multiple' && (
-                    <p className='text-[11px] text-stone-500'>Select all that apply</p>
+                    <p className='text-[11px] text-stone-500'>{t.selectAllApply}</p>
                   )}
                   {question.options.map((opt) => {
                     const checked = selectedOptionIds.includes(opt.id)
+                    const optLabel =
+                      lang === 'hi' && opt.text_hi?.trim() ? opt.text_hi : opt.text
                     return (
                       <button
                         key={opt.id}
@@ -614,7 +697,7 @@ export function PublicAssessmentRunner() {
                         >
                           {checked && <span className='size-2 rounded-full bg-current' />}
                         </span>
-                        <span>{opt.text}</span>
+                        <span>{optLabel}</span>
                       </button>
                     )
                   })}
@@ -625,7 +708,7 @@ export function PublicAssessmentRunner() {
                 <Input
                   value={textAnswer}
                   onChange={(e) => setTextAnswer(e.target.value)}
-                  placeholder='Type your short answer here...'
+                  placeholder={t.shortPlaceholder}
                   className='bg-white border-stone-300 text-stone-900'
                 />
               )}
@@ -634,7 +717,7 @@ export function PublicAssessmentRunner() {
                 <Textarea
                   value={textAnswer}
                   onChange={(e) => setTextAnswer(e.target.value)}
-                  placeholder='Write your detailed response here...'
+                  placeholder={t.longPlaceholder}
                   rows={5}
                   className='bg-white border-stone-300 text-stone-900'
                 />
@@ -648,10 +731,10 @@ export function PublicAssessmentRunner() {
                 className='w-full gap-1.5 bg-emerald-700 hover:bg-emerald-800 text-white font-semibold cursor-pointer'
               >
                 {isSubmittingAnswer
-                  ? 'Saving...'
+                  ? t.savingBtn
                   : currentIndex + 1 >= totalQuestions
-                    ? 'Submit Assessment'
-                    : 'Save & Next Question'}
+                    ? t.submitBtn
+                    : t.nextBtn}
                 <ArrowRight className='size-4' />
               </Button>
             </CardContent>

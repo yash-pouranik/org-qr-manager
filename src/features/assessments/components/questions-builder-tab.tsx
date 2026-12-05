@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { Plus, Trash2, Lock, Save, Clock, CheckSquare, CircleDot, AlignLeft, Sparkles, Loader2 } from 'lucide-react'
+import { Plus, Trash2, Lock, Save, Clock, CheckSquare, CircleDot, AlignLeft, Sparkles, Loader2, Languages } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -42,6 +42,10 @@ export function QuestionsBuilderTab({
 }: QuestionsBuilderTabProps) {
   const [questions, setQuestions] = useState<AssessmentQuestionItem[]>(initialQuestions)
   const [isSaving, setIsSaving] = useState(false)
+  const [showHindi, setShowHindi] = useState(() =>
+    initialQuestions.some((q) => Boolean(q.question_text_hi?.trim()))
+  )
+  const [isTranslating, setIsTranslating] = useState(false)
 
   // AI Test Generator modal state
   const [aiOpen, setAiOpen] = useState(false)
@@ -115,7 +119,7 @@ export function QuestionsBuilderTab({
   const updateOption = (
     qIndex: number,
     optIndex: number,
-    patch: { text?: string; is_correct?: boolean }
+    patch: { text?: string; text_hi?: string; is_correct?: boolean }
   ) => {
     setQuestions((prev) =>
       prev.map((q, i) => {
@@ -235,6 +239,39 @@ export function QuestionsBuilderTab({
     }
   }
 
+  const handleTranslateHindi = async () => {
+    if (questions.length === 0) {
+      toast.error('Add questions before translating.')
+      return
+    }
+    try {
+      setIsTranslating(true)
+      const res = await assessmentService.translateQuestionsToHindi(assessment.id, questions)
+      const qMap = new Map(res.questions.map((q) => [q.id, q]))
+      setQuestions((prev) =>
+        prev.map((q) => {
+          const translatedQ = qMap.get(q.id)
+          if (!translatedQ) return q
+          const optMap = new Map((translatedQ.options || []).map((o) => [o.id, o.text_hi]))
+          return {
+            ...q,
+            question_text_hi: translatedQ.question_text_hi || q.question_text_hi || '',
+            options: q.options.map((o) => ({
+              ...o,
+              text_hi: optMap.get(o.id) || o.text_hi || '',
+            })),
+          }
+        })
+      )
+      setShowHindi(true)
+      toast.success('Hindi translations generated! Review them and click "Save Questions".')
+    } catch (err: any) {
+      toast.error(err.message || 'Hindi translation failed')
+    } finally {
+      setIsTranslating(false)
+    }
+  }
+
   return (
     <div className='space-y-4'>
       {isLocked && (
@@ -262,6 +299,30 @@ export function QuestionsBuilderTab({
               className='gap-1.5 text-xs'
             >
               <Sparkles className='size-3.5 text-amber-600' /> AI Test Generator
+            </Button>
+            <Button
+              type='button'
+              variant='outline'
+              size='sm'
+              onClick={handleTranslateHindi}
+              disabled={isTranslating || questions.length === 0}
+              className='gap-1.5 text-xs'
+            >
+              {isTranslating ? (
+                <Loader2 className='size-3.5 animate-spin' />
+              ) : (
+                <Languages className='size-3.5 text-primary' />
+              )}
+              {isTranslating ? 'Translating...' : 'Translate to Hindi (AI)'}
+            </Button>
+            <Button
+              type='button'
+              variant={showHindi ? 'secondary' : 'ghost'}
+              size='sm'
+              onClick={() => setShowHindi((v) => !v)}
+              className='gap-1 text-xs'
+            >
+              {showHindi ? 'Hide हिंदी' : 'Show हिंदी'}
             </Button>
             <Button type='button' variant='outline' size='sm' onClick={handleAddQuestion} className='gap-1.5 text-xs'>
               <Plus className='size-3.5' /> Add Question
@@ -391,6 +452,22 @@ export function QuestionsBuilderTab({
                     className='text-sm'
                   />
 
+                  {(showHindi || Boolean(q.question_text_hi?.trim())) && (
+                    <div className='space-y-1'>
+                      <Label className='text-[11px] text-muted-foreground'>
+                        Question (हिंदी / Hindi)
+                      </Label>
+                      <Textarea
+                        value={q.question_text_hi || ''}
+                        onChange={(e) => updateQuestion(qIdx, { question_text_hi: e.target.value })}
+                        placeholder='हिंदी अनुवाद यहाँ लिखें या AI से Translate करें...'
+                        disabled={isLocked}
+                        rows={2}
+                        className='text-sm bg-muted/20'
+                      />
+                    </div>
+                  )}
+
                   {!isMcq && (
                     <div className='space-y-1.5 pt-1'>
                       <Label className='text-xs text-muted-foreground flex items-center gap-1.5'>
@@ -414,34 +491,47 @@ export function QuestionsBuilderTab({
                         Options (Check the correct answer{q.question_type === 'mcq_multiple' ? 's' : ''})
                       </Label>
                       {q.options.map((opt, optIdx) => (
-                        <div key={opt.id} className='flex items-center gap-2'>
-                          <input
-                            type={q.question_type === 'mcq_single' ? 'radio' : 'checkbox'}
-                            name={`correct_${q.id}`}
-                            checked={Boolean(opt.is_correct)}
-                            onChange={(e) =>
-                              updateOption(qIdx, optIdx, { is_correct: e.target.checked })
-                            }
-                            disabled={isLocked}
-                            className='size-4 accent-primary cursor-pointer'
-                          />
-                          <Input
-                            value={opt.text}
-                            onChange={(e) => updateOption(qIdx, optIdx, { text: e.target.value })}
-                            placeholder={`Option ${optIdx + 1}`}
-                            disabled={isLocked}
-                            className='h-8 text-xs'
-                          />
-                          {!isLocked && q.options.length > 2 && (
-                            <Button
-                              type='button'
-                              variant='ghost'
-                              size='icon'
-                              onClick={() => removeOption(qIdx, optIdx)}
-                              className='size-8 text-muted-foreground hover:text-destructive'
-                            >
-                              <Trash2 className='size-3.5' />
-                            </Button>
+                        <div key={opt.id} className='space-y-1'>
+                          <div className='flex items-center gap-2'>
+                            <input
+                              type={q.question_type === 'mcq_single' ? 'radio' : 'checkbox'}
+                              name={`correct_${q.id}`}
+                              checked={Boolean(opt.is_correct)}
+                              onChange={(e) =>
+                                updateOption(qIdx, optIdx, { is_correct: e.target.checked })
+                              }
+                              disabled={isLocked}
+                              className='size-4 accent-primary cursor-pointer'
+                            />
+                            <Input
+                              value={opt.text}
+                              onChange={(e) => updateOption(qIdx, optIdx, { text: e.target.value })}
+                              placeholder={`Option ${optIdx + 1}`}
+                              disabled={isLocked}
+                              className='h-8 text-xs'
+                            />
+                            {!isLocked && q.options.length > 2 && (
+                              <Button
+                                type='button'
+                                variant='ghost'
+                                size='icon'
+                                onClick={() => removeOption(qIdx, optIdx)}
+                                className='size-8 text-muted-foreground hover:text-destructive'
+                              >
+                                <Trash2 className='size-3.5' />
+                              </Button>
+                            )}
+                          </div>
+                          {(showHindi || Boolean(opt.text_hi?.trim())) && (
+                            <div className='pl-6'>
+                              <Input
+                                value={opt.text_hi || ''}
+                                onChange={(e) => updateOption(qIdx, optIdx, { text_hi: e.target.value })}
+                                placeholder={`Option ${optIdx + 1} (हिंदी)`}
+                                disabled={isLocked}
+                                className='h-7 text-xs bg-muted/20'
+                              />
+                            </div>
                           )}
                         </div>
                       ))}
