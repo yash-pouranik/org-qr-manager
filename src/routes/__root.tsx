@@ -28,7 +28,6 @@ function resolvePageTitle(pathname: string): string {
   if (pathname.startsWith('/settings')) return `Settings | ${APP_SUFFIX}`
   if (pathname.startsWith('/help')) return `Help Center | ${APP_SUFFIX}`
   if (pathname.startsWith('/sign-in')) return `Sign In | ${APP_SUFFIX}`
-  if (pathname.startsWith('/sign-up')) return `Sign Up | ${APP_SUFFIX}`
   if (pathname.startsWith('/forgot-password')) return `Forgot Password | ${APP_SUFFIX}`
   return `Organization QR & Assessment Portal`
 }

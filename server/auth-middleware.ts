@@ -59,23 +59,17 @@ export function createAuthMiddleware(deps: AuthMiddlewareDeps) {
   } = deps
 
   async function resolveRoleAndDept(
+    me: any,
     email: string,
-    authUserId: string,
-    rawRole?: string
+    authUserId: string
   ): Promise<{ role: AppRole; department_id: string | null; status: string }> {
     const normalizedEmail = email.trim().toLowerCase()
-    if (normalizedEmail === initialSuperAdminEmail.trim().toLowerCase()) {
-      return { role: 'super_admin', department_id: null, status: 'active' }
-    }
+    const isInitialSuperAdmin =
+      normalizedEmail === initialSuperAdminEmail.trim().toLowerCase()
 
-    try {
-      let usersList: any[] = fallbackUsers
-      if (hasSecretKey()) {
-        const live = await serverUrClient.db.getAll('users')
-        if (Array.isArray(live)) {
-          usersList = live
-        }
-      }
+    if (hasSecretKey()) {
+      const live = await serverUrClient.db.getAll('users')
+      const usersList = Array.isArray(live) ? live : []
 
       const matched = usersList.find(
         (u: any) =>
@@ -84,22 +78,61 @@ export function createAuthMiddleware(deps: AuthMiddlewareDeps) {
       )
 
       if (matched) {
+        const rawDept = matched.department_id || matched.departmentId
         return {
-          role: (matched.role as AppRole) || 'member',
-          department_id: matched.department_id || null,
-          status: matched.status || 'active',
+          role: isInitialSuperAdmin ? 'super_admin' : ((matched.role as AppRole) || 'member'),
+          department_id: rawDept ? String(rawDept) : null,
+          status: String(matched.status || 'active'),
         }
       }
-    } catch {
-      // Fall through to default role if users collection lookup fails
+
+      // Auto-sync authenticated urBackend user into `users` collection as single source of truth
+      const fullName = String(me?.name || me?.username || email.split('@')[0]).trim()
+      const parts = fullName.split(/\s+/)
+      const initialRole: AppRole = isInitialSuperAdmin ? 'super_admin' : 'member'
+      try {
+        await serverUrClient.db.insert('users', {
+          auth_id: authUserId || normalizedEmail,
+          email: normalizedEmail,
+          full_name: fullName,
+          firstName: me?.firstName || parts[0] || '',
+          lastName: me?.lastName || parts.slice(1).join(' ') || '',
+          username: me?.username || normalizedEmail.split('@')[0],
+          phoneNumber: me?.phoneNumber || me?.phone || '',
+          role: initialRole,
+          department_id: null,
+          department_name: isInitialSuperAdmin ? 'All Departments' : 'Unassigned',
+          status: 'active',
+        })
+      } catch (syncErr) {
+        console.error('[AuthMiddleware] Failed to auto-sync user into users collection:', syncErr)
+      }
+
+      return {
+        role: initialRole,
+        department_id: null,
+        status: 'active',
+      }
     }
 
-    const validRoles: AppRole[] = ['super_admin', 'admin', 'manager', 'member']
-    const resolvedRole: AppRole = validRoles.includes(rawRole as AppRole)
-      ? (rawRole as AppRole)
-      : 'member'
+    const matched = fallbackUsers.find(
+      (u: any) =>
+        String(u.email || '').trim().toLowerCase() === normalizedEmail ||
+        (authUserId && String(u.auth_id || '') === authUserId)
+    )
+    if (matched) {
+      return {
+        role: isInitialSuperAdmin ? 'super_admin' : ((matched.role as AppRole) || 'member'),
+        department_id: matched.department_id || null,
+        status: matched.status || 'active',
+      }
+    }
 
-    return { role: resolvedRole, department_id: null, status: 'active' }
+    return {
+      role: isInitialSuperAdmin ? 'super_admin' : 'member',
+      department_id: null,
+      status: 'active',
+    }
   }
 
   async function requireAuth(req: Request, res: Response, next: NextFunction) {
@@ -146,9 +179,9 @@ export function createAuthMiddleware(deps: AuthMiddlewareDeps) {
 
       const authId = String(me?._id || me?.id || me?.userId || '')
       const { role, department_id, status } = await resolveRoleAndDept(
+        me,
         email,
-        authId,
-        me?.role
+        authId
       )
 
       if (status === 'suspended') {

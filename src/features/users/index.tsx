@@ -11,10 +11,8 @@ import { ThemeSwitch } from '@/components/theme-switch'
 import { Card, CardContent } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { UsersDialogs } from './components/users-dialogs'
-import { UsersPrimaryButtons } from './components/users-primary-buttons'
 import { UsersProvider } from './components/users-provider'
 import { UsersTable } from './components/users-table'
-import { users as defaultUsers } from './data/users'
 import { userService } from '@/services/user-service'
 import { useAuthUser } from '@/context/auth-context'
 
@@ -25,7 +23,7 @@ export function Users() {
   const navigate = route.useNavigate()
   const { isSuperAdmin, assignedDepartmentId, assignedDepartmentName } = useAuthUser()
 
-  const { data: usersData = defaultUsers, isLoading } = useQuery({
+  const { data: usersData = [], isLoading } = useQuery({
     queryKey: ['admin-users'],
     queryFn: () => userService.getAll(),
   })
@@ -84,7 +82,6 @@ export function Users() {
               Manage team members, enforce role-based access control, and assign departmental workspaces.
             </p>
           </div>
-          {isSuperAdmin && <UsersPrimaryButtons />}
         </div>
 
         {/* RBAC Metric Cards */}

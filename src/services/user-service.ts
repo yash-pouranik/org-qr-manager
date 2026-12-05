@@ -1,18 +1,5 @@
 import { User } from '@/features/users/data/schema'
-import { users as fallbackUsers } from '@/features/users/data/users'
 import { apiFetch } from '@/lib/api-client'
-
-export interface CreateUserInput {
-  firstName: string
-  lastName: string
-  username: string
-  email: string
-  password?: string
-  phoneNumber?: string
-  role: string
-  departmentId?: string | null
-  departmentName?: string | null
-}
 
 export interface UpdateUserRoleInput {
   targetUserId: string
@@ -41,44 +28,16 @@ export interface ChangePasswordInput {
 
 export const userService = {
   async getAll(): Promise<User[]> {
-    try {
-      const res = await apiFetch('/api/admin/users')
-      if (!res.ok) throw new Error(`HTTP error ${res.status}`)
-      const json = await res.json()
-      if (json && json.success && Array.isArray(json.data)) {
-        return json.data.map((u: any) => ({
-          ...u,
-          createdAt: new Date(u.createdAt),
-          updatedAt: new Date(u.updatedAt),
-        }))
-      }
-    } catch {
-      // Offline fallback
+    const res = await apiFetch('/api/admin/users')
+    const json = await res.json()
+    if (!res.ok || !json.success) {
+      throw new Error(json.error || `Failed to load users (HTTP ${res.status})`)
     }
-    return fallbackUsers
-  },
-
-  async create(input: CreateUserInput): Promise<User> {
-    const payload = {
-      ...input,
-      password: input.password || `Invite@${Math.floor(100000 + Math.random() * 900000)}`,
-    }
-    const res = await apiFetch('/api/admin/users', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-    })
-
-    const result = await res.json()
-    if (!res.ok || !result.success) {
-      throw new Error(result.error || 'Failed to create user')
-    }
-
-    return {
-      ...result.data,
-      createdAt: new Date(result.data.createdAt),
-      updatedAt: new Date(result.data.updatedAt),
-    }
+    return (Array.isArray(json.data) ? json.data : []).map((u: any) => ({
+      ...u,
+      createdAt: new Date(u.createdAt),
+      updatedAt: new Date(u.updatedAt),
+    }))
   },
 
   async updateRoleAndStatus(input: UpdateUserRoleInput): Promise<User> {

@@ -170,17 +170,8 @@ export function UsersActionDialog({
         })
         toast.success(`User ${values.email} updated successfully`)
       } else {
-        await userService.create({
-          firstName: values.firstName,
-          lastName: values.lastName,
-          username: values.username,
-          email: values.email,
-          password: values.password,
-          phoneNumber: values.phoneNumber,
-          role: !isSuperAdmin && (values.role === 'super_admin' || values.role === 'admin') ? 'member' : values.role,
-          departmentId: !isSuperAdmin ? (assignedDepartmentId || null) : targetDeptId,
-        })
-        toast.success(`User ${values.email} created successfully`)
+        toast.error('User creation is managed centrally in urBackend Auth.')
+        return
       }
 
       await Promise.all([

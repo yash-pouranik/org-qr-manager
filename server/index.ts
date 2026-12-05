@@ -485,11 +485,30 @@ app.post('/api/admin/departments', requireRole(['super_admin', 'admin']), async 
       }
     } catch (err: any) {
       console.error('Error inserting department to urBackend:', err);
+      return res.status(500).json({
+        success: false,
+        error: err?.message || 'Failed to create department in database.',
+      });
     }
+
+    const createdDept: DepartmentRecord = {
+      id: liveDeptId || `dept_${Date.now()}`,
+      name,
+      slug: cleanSlug,
+      description: description || '',
+      managerName: managerName || 'Unassigned',
+      managerEmail: managerEmail || '',
+      status: 'active',
+      totalQrs: 0,
+      totalMembers: 0,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+    return res.status(201).json({ success: true, data: createdDept });
   }
 
   const newDept: DepartmentRecord = {
-    id: liveDeptId || `dept_${Date.now()}`,
+    id: `dept_${Date.now()}`,
     name,
     slug: cleanSlug,
     description: description || '',
@@ -522,19 +541,31 @@ app.put('/api/admin/departments/:id', requireRole(['super_admin', 'admin']), asy
       if (managerEmail !== undefined) patchData.manager_email = managerEmail;
       if (status !== undefined) patchData.status = status;
 
-      // First attempt direct patch by id
-      try {
-        await serverUrClient.db.patch('departments', id, patchData);
-      } catch {
-        // If direct id lookup fails, search by slug or alternate id
-        const allDepts = await serverUrClient.db.getAll('departments').catch(() => []);
-        const target = allDepts.find((d: any) => d._id === id || d.id === id || d.slug === id);
-        if (target && (target._id || target.id)) {
-          await serverUrClient.db.patch('departments', target._id || target.id, patchData).catch(() => {});
-        }
+      const allDepts = await serverUrClient.db.getAll('departments');
+      const target = Array.isArray(allDepts)
+        ? allDepts.find((d: any) => String(d._id || d.id) === String(id) || d.slug === id)
+        : null;
+      if (!target) {
+        return res.status(404).json({ success: false, error: 'Department not found.' });
       }
-    } catch (err) {
+      await serverUrClient.db.patch('departments', String(target._id || target.id), patchData);
+      return res.json({
+        success: true,
+        data: {
+          id: String(target._id || target.id),
+          name: name ?? target.name,
+          description: description ?? target.description,
+          managerName: managerName ?? target.manager_name,
+          managerEmail: managerEmail ?? target.manager_email,
+          status: status ?? target.status,
+        },
+      });
+    } catch (err: any) {
       console.error('Error patching department on urBackend:', err);
+      return res.status(500).json({
+        success: false,
+        error: err?.message || 'Failed to update department in database.',
+      });
     }
   }
 
@@ -573,17 +604,21 @@ app.delete('/api/admin/departments/:id', requireRole(['super_admin', 'admin']), 
 
   if (URBACKEND_SECRET_KEY && URBACKEND_SECRET_KEY.startsWith('sk_live_')) {
     try {
-      try {
-        await serverUrClient.db.delete('departments', id);
-      } catch {
-        const allDepts = await serverUrClient.db.getAll('departments').catch(() => []);
-        const target = allDepts.find((d: any) => d._id === id || d.id === id || d.slug === id);
-        if (target && (target._id || target.id)) {
-          await serverUrClient.db.delete('departments', target._id || target.id).catch(() => {});
-        }
+      const allDepts = await serverUrClient.db.getAll('departments');
+      const target = Array.isArray(allDepts)
+        ? allDepts.find((d: any) => String(d._id || d.id) === String(id) || d.slug === id)
+        : null;
+      if (!target) {
+        return res.status(404).json({ success: false, error: 'Department not found.' });
       }
-    } catch (err) {
+      await serverUrClient.db.delete('departments', String(target._id || target.id));
+      return res.json({ success: true, message: 'Department removed successfully.' });
+    } catch (err: any) {
       console.error('Error deleting department on urBackend:', err);
+      return res.status(500).json({
+        success: false,
+        error: err?.message || 'Failed to delete department from database.',
+      });
     }
   }
 
@@ -600,239 +635,60 @@ app.delete('/api/admin/departments/:id', requireRole(['super_admin', 'admin']), 
    ========================================================================== */
 
 /**
- * List all users (Sanitized - raw passwords are never returned)
- * Discovers accounts from in-memory store, live departments, and activity logs.
+ * List all users from the `users` collection (Single Source of Truth).
  */
 app.get('/api/admin/users', async (_req, res) => {
-  const userMap = new Map<string, any>();
-
-  // 1. Seed with in-memory users
-  for (const u of inMemoryUsers) {
-    const { password: _, ...safeUser } = u;
-    userMap.set(u.email.toLowerCase(), safeUser);
-  }
-
-  // 2. Discover managers and leads from live database departments
   if (URBACKEND_SECRET_KEY && URBACKEND_SECRET_KEY.startsWith('sk_live_')) {
     try {
-      const liveDepts = await serverUrClient.db.getAll('departments');
-      if (Array.isArray(liveDepts)) {
-        for (const dept of liveDepts) {
-          const email = (dept.manager_email || dept.managerEmail || '').trim().toLowerCase();
-          if (email && !userMap.has(email)) {
-            const fullName = (dept.manager_name || dept.managerName || 'Manager').trim();
-            const parts = fullName.split(' ');
-            const firstName = parts[0] || 'Department';
-            const lastName = parts.slice(1).join(' ') || 'Lead';
-            const username = email.split('@')[0].replace(/[^a-z0-9_]/g, '_');
-
-            const discoveredUser: UserRecord = {
-              id: `user_dept_${dept._id || dept.id}`,
-              auth_id: `auth_dept_${dept._id || dept.id}`,
-              firstName,
-              lastName,
-              username,
-              email,
-              phoneNumber: '+91 9876543210',
-              role: 'manager',
-              departmentId: dept._id || dept.id,
-              departmentName: dept.name,
-              status: 'active',
-              createdAt: dept.createdAt || dept.created_at || new Date().toISOString(),
-              updatedAt: dept.updatedAt || dept.updated_at || new Date().toISOString(),
-            };
-
-            inMemoryUsers.push(discoveredUser);
-            const { password: _, ...safe } = discoveredUser;
-            userMap.set(email, safe);
-          }
-        }
-      }
-    } catch (err) {
-      console.error('Error discovering users from live departments:', err);
-    }
-
-    // 3. Discover created users from activity logs
-    try {
-      const logsResp = await fetch(`${URBACKEND_BASE_URL}/api/data/activity_logs?limit=500`, {
-        headers: { 'x-api-key': URBACKEND_SECRET_KEY },
+      const liveUsers = await serverUrClient.db.getAll('users');
+      const normalized = (Array.isArray(liveUsers) ? liveUsers : []).map((u: any) => {
+        const email = String(u.email || '').trim().toLowerCase();
+        const fullName = String(u.full_name || '').trim();
+        const parts = fullName ? fullName.split(/\s+/) : [];
+        return {
+          id: String(u._id || u.id),
+          auth_id: String(u.auth_id || u._id || u.id || ''),
+          firstName: u.firstName || parts[0] || '',
+          lastName: u.lastName || parts.slice(1).join(' ') || '',
+          username: u.username || (email ? email.split('@')[0] : ''),
+          email,
+          phoneNumber: u.phoneNumber || u.phone || '',
+          role:
+            email === INITIAL_SUPER_ADMIN_EMAIL.toLowerCase()
+              ? 'super_admin'
+              : u.role || 'member',
+          departmentId: u.department_id || u.departmentId || null,
+          departmentName: u.department_name || u.departmentName || 'Unassigned',
+          status: u.status || 'active',
+          createdAt: u.createdAt || u.created_at || new Date().toISOString(),
+          updatedAt: u.updatedAt || u.updated_at || new Date().toISOString(),
+        };
       });
-      const logsResult = await logsResp.json();
-      const logsItems = logsResult?.data?.items || (Array.isArray(logsResult?.data) ? logsResult.data : []);
-      if (Array.isArray(logsItems)) {
-        for (const log of logsItems) {
-          if (log.action === 'user_created' && log.metadata && log.metadata.email) {
-            const m = log.metadata;
-            const email = m.email.toLowerCase();
-            if (!userMap.has(email)) {
-              const createdUser: UserRecord = {
-                id: log.resource_id || `user_${Date.now()}`,
-                auth_id: log.resource_id || `auth_${Date.now()}`,
-                firstName: m.firstName || '',
-                lastName: m.lastName || '',
-                username: m.username || email.split('@')[0],
-                email,
-                phoneNumber: m.phoneNumber || '',
-                role: m.role || 'member',
-                departmentId: m.departmentId || null,
-                departmentName: m.departmentName || 'Unassigned',
-                status: 'active',
-                createdAt: log.timestamp || log.createdAt || new Date().toISOString(),
-                updatedAt: log.timestamp || log.updatedAt || new Date().toISOString(),
-              };
-              inMemoryUsers.push(createdUser);
-              const { password: _, ...safe } = createdUser;
-              userMap.set(email, safe);
-            }
-          }
-        }
-      }
-    } catch (logErr) {
-      console.error('Error reading activity_logs for users:', logErr);
+      return res.json({ success: true, data: normalized });
+    } catch (err: any) {
+      console.error('Error fetching users from urBackend:', err);
+      return res.status(500).json({
+        success: false,
+        error: err?.message || 'Failed to load users from database.',
+      });
     }
   }
 
   res.json({
     success: true,
-    data: Array.from(userMap.values()),
+    data: inMemoryUsers.map(({ password: _, ...safeUser }) => safeUser),
   });
 });
 
 /**
- * Create user account with credentials
- * In urBackend production, registers through POST /api/userAuth/signup.
+ * Super Admin Role & Status Management Endpoint (Single Source of Truth in `users` collection)
  */
-app.post('/api/admin/users', requireRole(['super_admin', 'admin']), async (req, res) => {
-  const { firstName, lastName, username, email, password, phoneNumber, role, departmentId } = req.body;
-
-  if (!email || !username) {
-    return res.status(400).json({ success: false, error: 'Email and username are required' });
-  }
-
-  if (!password || password.length < 6) {
-    return res.status(400).json({
-      success: false,
-      error: 'Password is required and must be at least 6 characters long',
-    });
-  }
-
-  if (inMemoryUsers.some((u) => u.email.toLowerCase() === email.toLowerCase())) {
-    return res.status(409).json({ success: false, error: 'A user with this email already exists' });
-  }
-
-  // Resolve department from memory or live urBackend
-  let resolvedDeptName = 'Unassigned';
-  let resolvedDeptId: string | null = departmentId || null;
-
-  if (departmentId) {
-    const memoryDept = inMemoryDepartments.find((d) => d.id === departmentId);
-    if (memoryDept) {
-      resolvedDeptName = memoryDept.name;
-    } else if (URBACKEND_SECRET_KEY && URBACKEND_SECRET_KEY.startsWith('sk_live_')) {
-      try {
-        const liveDepts = await serverUrClient.db.getAll('departments');
-        const found = Array.isArray(liveDepts)
-          ? liveDepts.find((d: any) => (d._id || d.id) === departmentId || d.slug === departmentId)
-          : null;
-        if (found) {
-          resolvedDeptName = found.name;
-          resolvedDeptId = found._id || found.id;
-        }
-      } catch (err) {
-        console.error('Error resolving department for new user:', err);
-      }
-    }
-  }
-
-  // If live urBackend secret key is present, register via urBackend's Auth API
-  let urBackendUserId: string | null = null;
-  if (URBACKEND_SECRET_KEY && URBACKEND_SECRET_KEY.startsWith('sk_live_')) {
-    try {
-      const urResp = await fetch(`${URBACKEND_BASE_URL}/api/userAuth/signup`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-api-key': URBACKEND_SECRET_KEY,
-        },
-        body: JSON.stringify({
-          email: email.toLowerCase(),
-          password,
-          firstName: firstName || '',
-          lastName: lastName || '',
-          username: username.toLowerCase(),
-          role: role || 'member',
-          departmentId: resolvedDeptId,
-          departmentName: resolvedDeptName,
-        }),
-      });
-
-      const urResult = await urResp.json();
-      urBackendUserId = urResult.userId || urResult.user?._id || urResult._id || null;
-    } catch (err) {
-      console.error('urBackend /api/userAuth/signup error:', err);
-    }
-  }
-
-  const newUserId = urBackendUserId || `user_${Date.now()}`;
-  const newUser: UserRecord = {
-    id: newUserId,
-    auth_id: urBackendUserId || `auth_${Date.now()}`,
-    firstName: firstName || '',
-    lastName: lastName || '',
-    username: username.toLowerCase(),
-    email: email.toLowerCase(),
-    password,
-    phoneNumber: phoneNumber || '',
-    role: role || 'member',
-    departmentId: resolvedDeptId,
-    departmentName: resolvedDeptName,
-    status: 'active',
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
-  };
-
-  inMemoryUsers.push(newUser);
-
-  // Persist user creation in activity_logs
-  if (URBACKEND_SECRET_KEY && URBACKEND_SECRET_KEY.startsWith('sk_live_')) {
-    try {
-      await serverUrClient.db.insert('activity_logs', {
-        actor_email: email.toLowerCase(),
-        action: 'user_created',
-        resource_type: 'user',
-        resource_id: newUserId,
-        timestamp: new Date().toISOString(),
-        metadata: {
-          firstName: firstName || '',
-          lastName: lastName || '',
-          username: username.toLowerCase(),
-          email: email.toLowerCase(),
-          role: role || 'member',
-          departmentId: resolvedDeptId,
-          departmentName: resolvedDeptName,
-          phoneNumber: phoneNumber || '',
-        },
-      });
-    } catch (logErr) {
-      console.error('Failed to write activity_log for user creation:', logErr);
-    }
-  }
-
-  const { password: _, ...safeUser } = newUser;
-  res.status(201).json({ success: true, data: safeUser });
-});
-
-/**
- * Super Admin Role & Status Management Endpoint (Server-Side Gated)
- * Prohibits self-elevation and requires verified permissions.
- */
-app.post('/api/admin/users/update-role', requireRole(['super_admin', 'admin']), (req, res) => {
+app.post('/api/admin/users/update-role', requireRole(['super_admin', 'admin']), async (req, res) => {
   const {
     targetUserId,
     newRole,
     newStatus,
     newDepartmentId,
-    requesterEmail,
     firstName,
     lastName,
     phoneNumber,
@@ -842,10 +698,113 @@ app.post('/api/admin/users/update-role', requireRole(['super_admin', 'admin']), 
     return res.status(400).json({ success: false, error: 'Target user ID is required' });
   }
 
+  const requesterEmail = req.authUser?.email || '';
+  const isRequesterSuperAdmin =
+    req.authUser?.role === 'super_admin' ||
+    requesterEmail.toLowerCase() === INITIAL_SUPER_ADMIN_EMAIL.toLowerCase();
+
+  if (URBACKEND_SECRET_KEY && URBACKEND_SECRET_KEY.startsWith('sk_live_')) {
+    try {
+      const liveUsers = await serverUrClient.db.getAll('users');
+      const targetUser = (Array.isArray(liveUsers) ? liveUsers : []).find(
+        (u: any) =>
+          String(u._id || u.id) === String(targetUserId) ||
+          String(u.email || '').toLowerCase() === String(targetUserId).toLowerCase() ||
+          String(u.auth_id || '') === String(targetUserId)
+      );
+
+      if (!targetUser) {
+        return res.status(404).json({ success: false, error: 'User profile not found' });
+      }
+
+      const targetEmail = String(targetUser.email || '').toLowerCase();
+      const targetRole = String(targetUser.role || 'member');
+
+      if (requesterEmail.toLowerCase() === targetEmail && newRole && newRole !== targetRole) {
+        return res.status(403).json({
+          success: false,
+          error: 'Forbidden: Self-role modification is strictly prohibited.',
+        });
+      }
+
+      if (targetEmail === INITIAL_SUPER_ADMIN_EMAIL.toLowerCase()) {
+        if (newRole && newRole !== 'super_admin') {
+          return res.status(403).json({
+            success: false,
+            error: 'Forbidden: Root Super Admin role cannot be demoted.',
+          });
+        }
+        if (newStatus === 'suspended') {
+          return res.status(403).json({
+            success: false,
+            error: 'Forbidden: Root Super Admin account cannot be suspended.',
+          });
+        }
+      }
+
+      if (!isRequesterSuperAdmin) {
+        if (newRole === 'super_admin' || newRole === 'admin') {
+          return res.status(403).json({
+            success: false,
+            error: 'Forbidden: Only Super Administrators can grant Admin privileges.',
+          });
+        }
+        if (targetRole === 'super_admin' || targetRole === 'admin') {
+          return res.status(403).json({
+            success: false,
+            error: 'Forbidden: Cannot modify an Administrator account.',
+          });
+        }
+      }
+
+      const patchData: any = {};
+      if (newRole) patchData.role = newRole;
+      if (newStatus) patchData.status = newStatus;
+      if (firstName !== undefined) patchData.firstName = String(firstName).trim();
+      if (lastName !== undefined) patchData.lastName = String(lastName).trim();
+      if (phoneNumber !== undefined) patchData.phoneNumber = String(phoneNumber).trim();
+
+      if (newDepartmentId !== undefined) {
+        patchData.department_id = newDepartmentId || null;
+        if (newDepartmentId) {
+          const depts = await serverUrClient.db.getAll('departments').catch(() => []);
+          const foundDept = Array.isArray(depts)
+            ? depts.find((d: any) => String(d._id || d.id) === String(newDepartmentId))
+            : null;
+          patchData.department_name = foundDept ? foundDept.name : 'Unassigned';
+        } else {
+          patchData.department_name = 'Unassigned';
+        }
+      }
+
+      const dbId = String(targetUser._id || targetUser.id);
+      await serverUrClient.db.patch('users', dbId, patchData);
+
+      return res.json({
+        success: true,
+        data: {
+          ...targetUser,
+          ...patchData,
+          id: dbId,
+          departmentId: patchData.department_id ?? targetUser.department_id ?? null,
+          departmentName: patchData.department_name ?? targetUser.department_name ?? 'Unassigned',
+          updatedAt: new Date().toISOString(),
+        },
+        message: `User ${targetEmail} updated successfully.`,
+      });
+    } catch (err: any) {
+      console.error('Error updating user in urBackend:', err);
+      return res.status(500).json({
+        success: false,
+        error: err?.message || 'Failed to update user in database.',
+      });
+    }
+  }
+
   const userIndex = inMemoryUsers.findIndex(
     (u) =>
       u.id === targetUserId ||
-      u.email.toLowerCase() === targetUserId.toLowerCase() ||
+      u.email.toLowerCase() === String(targetUserId).toLowerCase() ||
       u.auth_id === targetUserId
   );
   if (userIndex === -1) {
@@ -853,87 +812,11 @@ app.post('/api/admin/users/update-role', requireRole(['super_admin', 'admin']), 
   }
 
   const targetUser = inMemoryUsers[userIndex];
-
-  // RULE 1: Self-Role Elevation is strictly forbidden
-  if (requesterEmail && requesterEmail.toLowerCase() === targetUser.email.toLowerCase()) {
-    if (newRole && newRole !== targetUser.role) {
-      return res.status(403).json({
-        success: false,
-        error: 'Forbidden: Self-role modification is strictly prohibited. An independent administrator must modify your role.',
-      });
-    }
-  }
-
-  // RULE 2: Root Super Admin account cannot be demoted or suspended
-  if (targetUser.email.toLowerCase() === INITIAL_SUPER_ADMIN_EMAIL.toLowerCase()) {
-    if (newRole && newRole !== 'super_admin') {
-      return res.status(403).json({
-        success: false,
-        error: 'Forbidden: Root Super Admin role cannot be demoted.',
-      });
-    }
-    if (newStatus && newStatus === 'suspended') {
-      return res.status(403).json({
-        success: false,
-        error: 'Forbidden: Root Super Admin account cannot be suspended.',
-      });
-    }
-  }
-
-  // RULE 3: Department Admin cannot elevate to Super Admin or modify other Admins
-  const requester = inMemoryUsers.find(
-    (u) => u.email.toLowerCase() === (requesterEmail || '').toLowerCase()
-  );
-  const isRequesterSuperAdmin =
-    requester?.role === 'super_admin' ||
-    (requesterEmail || '').toLowerCase() === INITIAL_SUPER_ADMIN_EMAIL.toLowerCase();
-
-  if (!isRequesterSuperAdmin) {
-    if (newRole === 'super_admin' || newRole === 'admin') {
-      return res.status(403).json({
-        success: false,
-        error: 'Forbidden: Only Super Administrators can grant Admin privileges.',
-      });
-    }
-    if (targetUser.role === 'super_admin' || targetUser.role === 'admin') {
-      return res.status(403).json({
-        success: false,
-        error: 'Forbidden: Cannot modify an Administrator account.',
-      });
-    }
-  }
-
-  // Update fields
-  if (newRole) {
-    targetUser.role = newRole;
-  }
-  if (newStatus) {
-    targetUser.status = newStatus;
-  }
-  if (firstName !== undefined) {
-    targetUser.firstName = firstName.trim();
-  }
-  if (lastName !== undefined) {
-    targetUser.lastName = lastName.trim();
-  }
-  if (phoneNumber !== undefined) {
-    targetUser.phoneNumber = phoneNumber.trim();
-  }
-  if (newDepartmentId !== undefined) {
-    const oldDept = inMemoryDepartments.find((d) => d.id === targetUser.departmentId);
-    const newDept = inMemoryDepartments.find((d) => d.id === newDepartmentId);
-
-    if (oldDept && oldDept.id !== newDepartmentId && oldDept.totalMembers > 0) {
-      oldDept.totalMembers -= 1;
-    }
-    if (newDept && newDept.id !== targetUser.departmentId) {
-      newDept.totalMembers += 1;
-    }
-
-    targetUser.departmentId = newDepartmentId;
-    targetUser.departmentName = newDept ? newDept.name : 'Unassigned';
-  }
-
+  if (newRole) targetUser.role = newRole;
+  if (newStatus) targetUser.status = newStatus;
+  if (firstName !== undefined) targetUser.firstName = String(firstName).trim();
+  if (lastName !== undefined) targetUser.lastName = String(lastName).trim();
+  if (phoneNumber !== undefined) targetUser.phoneNumber = String(phoneNumber).trim();
   targetUser.updatedAt = new Date().toISOString();
   inMemoryUsers[userIndex] = targetUser;
 
@@ -945,14 +828,49 @@ app.post('/api/admin/users/update-role', requireRole(['super_admin', 'admin']), 
 });
 
 /**
- * Delete user profile
+ * Delete user profile from `users` collection
  */
-app.delete('/api/admin/users/:id', requireRole(['super_admin', 'admin']), (req, res) => {
+app.delete('/api/admin/users/:id', requireRole(['super_admin', 'admin']), async (req, res) => {
   const { id } = req.params;
+
+  if (URBACKEND_SECRET_KEY && URBACKEND_SECRET_KEY.startsWith('sk_live_')) {
+    try {
+      const liveUsers = await serverUrClient.db.getAll('users');
+      const targetUser = (Array.isArray(liveUsers) ? liveUsers : []).find(
+        (u: any) =>
+          String(u._id || u.id) === String(id) ||
+          String(u.email || '').toLowerCase() === String(id).toLowerCase() ||
+          String(u.auth_id || '') === String(id)
+      );
+
+      if (!targetUser) {
+        return res.status(404).json({ success: false, error: 'User not found' });
+      }
+      if (String(targetUser.email || '').toLowerCase() === INITIAL_SUPER_ADMIN_EMAIL.toLowerCase()) {
+        return res.status(403).json({
+          success: false,
+          error: 'Cannot delete the initial Super Admin account.',
+        });
+      }
+
+      await serverUrClient.db.delete('users', String(targetUser._id || targetUser.id));
+      return res.json({
+        success: true,
+        message: `User ${targetUser.email} deleted successfully.`,
+      });
+    } catch (err: any) {
+      console.error('Error deleting user in urBackend:', err);
+      return res.status(500).json({
+        success: false,
+        error: err?.message || 'Failed to delete user from database.',
+      });
+    }
+  }
+
   const index = inMemoryUsers.findIndex(
     (u) =>
       u.id === id ||
-      u.email.toLowerCase() === id.toLowerCase() ||
+      u.email.toLowerCase() === String(id).toLowerCase() ||
       u.auth_id === id
   );
 
@@ -961,7 +879,6 @@ app.delete('/api/admin/users/:id', requireRole(['super_admin', 'admin']), (req, 
   }
 
   const user = inMemoryUsers[index];
-
   if (user.email.toLowerCase() === INITIAL_SUPER_ADMIN_EMAIL.toLowerCase()) {
     return res.status(403).json({
       success: false,
@@ -969,13 +886,7 @@ app.delete('/api/admin/users/:id', requireRole(['super_admin', 'admin']), (req, 
     });
   }
 
-  const dept = inMemoryDepartments.find((d) => d.id === user.departmentId);
-  if (dept && dept.totalMembers > 0) {
-    dept.totalMembers -= 1;
-  }
-
   inMemoryUsers.splice(index, 1);
-
   res.json({ success: true, message: `User ${user.email} deleted successfully.` });
 });
 
@@ -1306,8 +1217,36 @@ app.post('/api/admin/qr-codes', requireRole(['super_admin', 'admin', 'manager'])
       if (liveResult && (liveResult._id || liveResult.id)) {
         liveQrId = liveResult._id || liveResult.id;
       }
+      return res.status(201).json({
+        success: true,
+        data: {
+          id: liveQrId,
+          name,
+          category: isDynamic ? 'dynamic' : 'static',
+          type: type || (isDynamic ? 'dynamic_url' : 'static_url'),
+          short_code: shortCode,
+          short_url: shortUrl,
+          destination_url: destinationUrl,
+          department_id: deptId,
+          department_name: deptName,
+          status: 'active',
+          total_scans: 0,
+          unique_visitors: 0,
+          last_scanned_at: null,
+          isDeleted: false,
+          deletedAt: null,
+          style_options: styleOptions || null,
+          donation_config: formattedDonationConfig,
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+        },
+      });
     } catch (err: any) {
       console.error('Error inserting QR code into urBackend:', err?.message || err);
+      return res.status(500).json({
+        success: false,
+        error: err?.message || 'Failed to create QR code in database.',
+      });
     }
   }
 
@@ -1351,9 +1290,14 @@ app.put('/api/admin/qr-codes/:id', requireRole(['super_admin', 'admin', 'manager
       if (destinationUrl) patchData.destination_url = destinationUrl;
       if (status) patchData.status = status;
       if (departmentId) patchData.department_id = departmentId;
-      await serverUrClient.db.patch('qr_codes', id, patchData).catch(() => {});
-    } catch (err) {
+      await serverUrClient.db.patch('qr_codes', String(id), patchData);
+      return res.json({ success: true, data: { id, name, destinationUrl, status } });
+    } catch (err: any) {
       console.error('Error patching qr_code in urBackend:', err);
+      return res.status(500).json({
+        success: false,
+        error: err?.message || 'Failed to update QR code in database.',
+      });
     }
   }
 
@@ -1379,9 +1323,14 @@ app.post('/api/admin/qr-codes/:id/restore', requireRole(['super_admin', 'admin',
 
   if (URBACKEND_SECRET_KEY && URBACKEND_SECRET_KEY.startsWith('sk_live_')) {
     try {
-      await serverUrClient.db.patch('qr_codes', id, { status: 'active', isDeleted: false }).catch(() => {});
-    } catch (err) {
+      await serverUrClient.db.patch('qr_codes', String(id), { status: 'active', isDeleted: false });
+      return res.json({ success: true, message: 'QR Code restored successfully.' });
+    } catch (err: any) {
       console.error('Error restoring qr_code in urBackend:', err);
+      return res.status(500).json({
+        success: false,
+        error: err?.message || 'Failed to restore QR code in database.',
+      });
     }
   }
 
@@ -1406,12 +1355,20 @@ app.delete('/api/admin/qr-codes/:id', requireRole(['super_admin', 'admin', 'mana
   if (URBACKEND_SECRET_KEY && URBACKEND_SECRET_KEY.startsWith('sk_live_')) {
     try {
       if (isPermanent) {
-        await serverUrClient.db.delete('qr_codes', id).catch(() => {});
+        await serverUrClient.db.delete('qr_codes', String(id));
       } else {
-        await serverUrClient.db.patch('qr_codes', id, { status: 'archived', isDeleted: true }).catch(() => {});
+        await serverUrClient.db.patch('qr_codes', String(id), { status: 'archived', isDeleted: true });
       }
-    } catch (err) {
+      return res.json({
+        success: true,
+        message: isPermanent ? 'QR Code permanently removed.' : 'QR Code moved to Trash.',
+      });
+    } catch (err: any) {
       console.error('Error deleting qr_code in urBackend:', err);
+      return res.status(500).json({
+        success: false,
+        error: err?.message || 'Failed to delete QR code in database.',
+      });
     }
   }
 
