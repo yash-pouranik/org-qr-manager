@@ -401,13 +401,26 @@ export function registerFormRoutes({
           }
         }
 
-        const creatorId = String(req.authUser?.id || req.authUser?.email || 'system')
+        const rawCreatorId = String(req.authUser?.id || '')
+        const creatorId = isObjectId(rawCreatorId)
+          ? rawCreatorId
+          : isObjectId(resolvedDeptId)
+            ? resolvedDeptId
+            : '000000000000000000000001'
         const nowIso = new Date().toISOString()
 
-        const doc: Omit<FormRecord, 'id'> = {
+        const onePerContact = Boolean(settings?.one_response_per_contact)
+        const thankYouEn =
+          String(settings?.thank_you_message || '').trim() ||
+          'Thank you! Your response has been recorded.'
+        const thankYouHi =
+          String(settings?.thank_you_message_hi || '').trim() ||
+          'धन्यवाद! आपका उत्तर सफलतापूर्वक दर्ज कर लिया गया है।'
+
+        const doc: any = {
           title: String(title).trim(),
           title_hi: String(title_hi || '').trim(),
-          description: String(description || '').trim(),
+          description: String(description || '').trim() || ' ',
           description_hi: String(description_hi || '').trim(),
           slug: finalSlug,
           department_id: resolvedDeptId,
@@ -415,16 +428,17 @@ export function registerFormRoutes({
           created_by: creatorId,
           status: 'draft',
           fields: sanitizeFields(fields),
+          one_response_per_contact: onePerContact,
+          thank_you_message: thankYouEn,
+          thank_you_message_hi: thankYouHi,
+          ...(settings?.start_at ? { start_at: settings.start_at } : {}),
+          ...(settings?.end_at ? { end_at: settings.end_at } : {}),
           settings: {
             start_at: settings?.start_at || '',
             end_at: settings?.end_at || '',
-            one_response_per_contact: Boolean(settings?.one_response_per_contact),
-            thank_you_message:
-              String(settings?.thank_you_message || '').trim() ||
-              'Thank you! Your response has been recorded.',
-            thank_you_message_hi:
-              String(settings?.thank_you_message_hi || '').trim() ||
-              'धन्यवाद! आपका उत्तर सफलतापूर्वक दर्ज कर लिया गया है।',
+            one_response_per_contact: onePerContact,
+            thank_you_message: thankYouEn,
+            thank_you_message_hi: thankYouHi,
           },
           total_submissions: 0,
           isDeleted: false,
@@ -461,10 +475,22 @@ export function registerFormRoutes({
         if (req.body.status !== undefined) patch.status = req.body.status
         if (req.body.fields !== undefined) patch.fields = sanitizeFields(req.body.fields)
         if (req.body.settings !== undefined) {
-          patch.settings = {
+          const mergedSettings = {
             ...(existing.settings || {}),
             ...req.body.settings,
           }
+          patch.settings = mergedSettings
+          if (mergedSettings.one_response_per_contact !== undefined) {
+            patch.one_response_per_contact = Boolean(mergedSettings.one_response_per_contact)
+          }
+          if (mergedSettings.thank_you_message !== undefined) {
+            patch.thank_you_message = String(mergedSettings.thank_you_message || '').trim()
+          }
+          if (mergedSettings.thank_you_message_hi !== undefined) {
+            patch.thank_you_message_hi = String(mergedSettings.thank_you_message_hi || '').trim()
+          }
+          if (mergedSettings.start_at) patch.start_at = mergedSettings.start_at
+          if (mergedSettings.end_at) patch.end_at = mergedSettings.end_at
         }
 
         if (req.body.slug !== undefined && String(req.body.slug).trim() !== existing.slug) {
@@ -673,8 +699,18 @@ export function registerFormRoutes({
     const normalized: FormRecord = {
       ...found,
       id: safeId(found),
+      description: String(found.description || '').trim(),
       fields: Array.isArray(found.fields) ? found.fields : [],
-      settings: found.settings || { one_response_per_contact: false },
+      settings: {
+        start_at: found.settings?.start_at || found.start_at || '',
+        end_at: found.settings?.end_at || found.end_at || '',
+        one_response_per_contact: Boolean(
+          found.settings?.one_response_per_contact ?? found.one_response_per_contact
+        ),
+        thank_you_message: found.settings?.thank_you_message || found.thank_you_message || '',
+        thank_you_message_hi:
+          found.settings?.thank_you_message_hi || found.thank_you_message_hi || '',
+      },
     }
     await assessmentCache.set(cacheKey, normalized, 300)
     return normalized
@@ -793,12 +829,18 @@ export function registerFormRoutes({
           }
         }
 
-        structuredAnswers.push({
-          field_id: field.id,
-          label: field.label,
-          type: field.type,
-          value: Array.isArray(val) ? val.map(String) : String(val ?? '').trim(),
-        })
+        const stringValue = Array.isArray(val)
+          ? val.map(String).join(', ')
+          : String(val ?? '').trim()
+
+        if (stringValue.length > 0) {
+          structuredAnswers.push({
+            field_id: field.id,
+            label: field.label,
+            type: field.type,
+            value: stringValue,
+          })
+        }
       }
 
       if (form.settings?.one_response_per_contact && contactNormalized) {
