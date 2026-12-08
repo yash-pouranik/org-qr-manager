@@ -212,10 +212,16 @@ export function FormBuilderTab({ form, onUpdated }: FormBuilderTabProps) {
           text_hi: o.text_hi || '',
         })),
       }))
-      setFields((prev) => (aiReplace ? mapped : [...prev, ...mapped]))
+      const nextFields = (aiReplace ? mapped : [...fields, ...mapped]).map((f, idx) => ({
+        ...f,
+        order_index: idx,
+      }))
+      setFields(nextFields)
       setShowHindi(true)
       setAiOpen(false)
-      toast.success(`Generated ${mapped.length} bilingual fields! Click "Save Form" to persist.`)
+      await formService.update(form.id, { fields: nextFields })
+      onUpdated()
+      toast.success(`Generated & saved ${mapped.length} bilingual fields!`)
     } catch (err: any) {
       toast.error(err?.message || 'AI form generation failed')
     } finally {
@@ -231,28 +237,41 @@ export function FormBuilderTab({ form, onUpdated }: FormBuilderTabProps) {
     try {
       setIsTranslating(true)
       const res = await formService.translateToHindiWithAI(form.id, fields)
-      setTitleHi(res.title_hi || titleHi)
-      setDescHi(res.description_hi || descHi)
+      const nextTitleHi = res.title_hi || titleHi
+      const nextDescHi = res.description_hi || descHi
       const fMap = new Map(res.fields.map((f) => [f.id, f]))
-      setFields((prev) =>
-        prev.map((f) => {
-          const tf = fMap.get(f.id)
-          if (!tf) return f
-          const optMap = new Map((tf.options || []).map((o) => [o.id, o.text_hi]))
-          return {
-            ...f,
-            label_hi: tf.label_hi || f.label_hi || '',
-            placeholder_hi: tf.placeholder_hi || f.placeholder_hi || '',
-            helper_text_hi: tf.helper_text_hi || f.helper_text_hi || '',
-            options: f.options.map((o) => ({
-              ...o,
-              text_hi: optMap.get(o.id) || o.text_hi || '',
-            })),
-          }
-        })
-      )
+      const nextFields = fields.map((f, idx) => {
+        const tf = fMap.get(f.id)
+        if (!tf) return { ...f, order_index: idx }
+        const optMap = new Map((tf.options || []).map((o) => [o.id, o.text_hi]))
+        return {
+          ...f,
+          order_index: idx,
+          label_hi: tf.label_hi || f.label_hi || '',
+          placeholder_hi: tf.placeholder_hi || f.placeholder_hi || '',
+          helper_text_hi: tf.helper_text_hi || f.helper_text_hi || '',
+          options: f.options.map((o) => ({
+            ...o,
+            text_hi: optMap.get(o.id) || o.text_hi || '',
+          })),
+        }
+      })
+      setTitleHi(nextTitleHi)
+      setDescHi(nextDescHi)
+      setFields(nextFields)
       setShowHindi(true)
-      toast.success('Hindi translation ready! Review and click "Save Form".')
+      await formService.update(form.id, {
+        title_hi: nextTitleHi.trim(),
+        description_hi: nextDescHi.trim(),
+        fields: nextFields,
+        settings: {
+          ...form.settings,
+          thank_you_message_hi:
+            res.thank_you_message_hi || form.settings?.thank_you_message_hi || '',
+        },
+      })
+      onUpdated()
+      toast.success('Hindi translation generated & saved!')
     } catch (err: any) {
       toast.error(err?.message || 'Hindi translation failed')
     } finally {

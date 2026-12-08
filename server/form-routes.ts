@@ -727,6 +727,7 @@ export function registerFormRoutes({
       }
 
       const windowStatus = computeFormWindowStatus(form)
+      res.setHeader('Cache-Control', 'no-store')
       res.json({
         success: true,
         data: {
