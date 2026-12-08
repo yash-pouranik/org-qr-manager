@@ -415,3 +415,129 @@ export async function translateAssessmentToHindiWithAI(
 
   return JSON.parse(content) as TranslateToHindiOutput
 }
+
+export interface BilingualQuestionOutput {
+  question_type: QuestionType
+  question_text: string
+  question_text_hi: string
+  time_limit_seconds: number
+  points: number
+  rubric: string
+  options: Array<{
+    text: string
+    text_hi: string
+    is_correct: boolean
+  }>
+}
+
+/**
+ * Parses a raw pasted list of Hindi questions (with or without options/answers)
+ * and outputs structured bilingual (English + Hindi) questions for the builder.
+ */
+export async function parseAndTranslateHindiQuestionsWithAI(input: {
+  assessmentTitle: string
+  rawText: string
+  defaultMcqSeconds?: number
+  defaultTextSeconds?: number
+}): Promise<BilingualQuestionOutput[]> {
+  const client = getOpenAiClient()
+
+  const raw = String(input.rawText || '').trim()
+  if (raw.length < 5) {
+    throw new Error('Please paste your Hindi questions text.')
+  }
+
+  const mcqSec = Math.max(15, Number(input.defaultMcqSeconds || 45))
+  const textSec = Math.max(30, Number(input.defaultTextSeconds || 120))
+
+  const systemPrompt = [
+    'You are an expert bilingual assessment designer and Hindi-to-English translator.',
+    'The user will paste a raw list of questions written in Hindi (with or without options, numbering, or marked answers).',
+    'Your job is to extract EVERY question accurately and produce BOTH English and Hindi versions for each question and its options.',
+    'Rules:',
+    '- Keep the original Hindi text accurate and clean in Devanagari in "question_text_hi" and "options[].text_hi".',
+    '- Translate each question and each option into clear, natural English in "question_text" and "options[].text".',
+    '- Choose the appropriate question_type:',
+    '  * "mcq_single" if options are given with 1 correct answer',
+    '  * "mcq_multiple" if options are given with multiple correct answers',
+    '  * "short_text" if it is a brief open-ended question with no options',
+    '  * "long_text" if it asks for a detailed explanation, essay, or reflection',
+    '- For mcq_single / mcq_multiple: mark is_correct=true on the correct option(s) (use marked answers if provided, otherwise infer the factually correct option). Set rubric="".',
+    '- For short_text / long_text: options must be []. Provide a concise English "rubric" listing expected key points for AI grading.',
+    `- Use time_limit_seconds=${mcqSec} for MCQs and ${textSec} (or 180-240 for long_text) for text questions, unless specified in the text.`,
+    '- Assign sensible points (1-2 for MCQ, 2-3 for short_text, 5 for long_text).',
+  ].join('\n')
+
+  const response = await client.chat.completions.create({
+    model: AI_MODEL,
+    messages: [
+      { role: 'system', content: systemPrompt },
+      {
+        role: 'user',
+        content: `Assessment Title: ${input.assessmentTitle}\n\nPasted Hindi Questions:\n${raw}`,
+      },
+    ],
+    response_format: {
+      type: 'json_schema',
+      json_schema: {
+        name: 'parsed_bilingual_questions',
+        strict: true,
+        schema: {
+          type: 'object',
+          additionalProperties: false,
+          properties: {
+            questions: {
+              type: 'array',
+              items: {
+                type: 'object',
+                additionalProperties: false,
+                properties: {
+                  question_type: {
+                    type: 'string',
+                    enum: ['mcq_single', 'mcq_multiple', 'short_text', 'long_text'],
+                  },
+                  question_text: { type: 'string' },
+                  question_text_hi: { type: 'string' },
+                  time_limit_seconds: { type: 'integer' },
+                  points: { type: 'integer' },
+                  rubric: { type: 'string' },
+                  options: {
+                    type: 'array',
+                    items: {
+                      type: 'object',
+                      additionalProperties: false,
+                      properties: {
+                        text: { type: 'string' },
+                        text_hi: { type: 'string' },
+                        is_correct: { type: 'boolean' },
+                      },
+                      required: ['text', 'text_hi', 'is_correct'],
+                    },
+                  },
+                },
+                required: [
+                  'question_type',
+                  'question_text',
+                  'question_text_hi',
+                  'time_limit_seconds',
+                  'points',
+                  'rubric',
+                  'options',
+                ],
+              },
+            },
+          },
+          required: ['questions'],
+        },
+      },
+    },
+  })
+
+  const content = response.choices[0]?.message?.content
+  if (!content) {
+    throw new Error('AI returned an empty response while parsing Hindi questions.')
+  }
+
+  const parsed = JSON.parse(content) as { questions: BilingualQuestionOutput[] }
+  return Array.isArray(parsed.questions) ? parsed.questions : []
+}

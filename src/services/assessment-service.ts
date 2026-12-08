@@ -346,6 +346,34 @@ export const assessmentService = {
     return json.data
   },
 
+  async importHindiQuestionsWithAI(
+    id: string,
+    payload: {
+      rawText: string
+      defaultMcqSeconds?: number
+      defaultTextSeconds?: number
+    }
+  ): Promise<
+    Array<{
+      question_type: QuestionType
+      question_text: string
+      question_text_hi: string
+      time_limit_seconds: number
+      points: number
+      rubric: string
+      options: Array<{ text: string; text_hi: string; is_correct: boolean }>
+    }>
+  > {
+    const res = await apiFetch(`/api/admin/assessments/${id}/ai/import-hindi-questions`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    })
+    const json = await res.json()
+    if (!res.ok || !json.success) throw new Error(json.error || 'Failed to parse Hindi questions')
+    return json.data || []
+  },
+
   async triggerAiGrading(
     id: string,
     forceRegrade = false

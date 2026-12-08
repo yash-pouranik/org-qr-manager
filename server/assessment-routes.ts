@@ -19,6 +19,7 @@ import { aiGradingQueue } from './ai-grading-queue'
 import {
   generateAssessmentQuestionsWithAI,
   hasOpenAiKey,
+  parseAndTranslateHindiQuestionsWithAI,
   translateAssessmentToHindiWithAI,
 } from './ai-service'
 import { requireRole } from './auth-middleware'
@@ -869,6 +870,55 @@ export function registerAssessmentRoutes({
       res.json({ success: true, data: translated })
     } catch (err: any) {
       res.status(500).json({ success: false, error: err?.message || 'Hindi translation failed' })
+    }
+  })
+
+  // AI Parse & Translate Raw Hindi Questions List -> Bilingual (EN + HI)
+  app.post('/api/admin/assessments/:id/ai/import-hindi-questions', requireRole(['super_admin', 'admin', 'manager']), async (req, res) => {
+    try {
+      if (!hasOpenAiKey()) {
+        return res.status(400).json({
+          success: false,
+          error: 'OPENAI_API_KEY is not configured on the backend server.',
+        })
+      }
+      const id = String(req.params.id)
+      const assessment = await dbGetOne('assessments', id)
+      if (!assessment) {
+        return res.status(404).json({ success: false, error: 'Assessment not found' })
+      }
+      if (
+        assessment.status === 'published' ||
+        assessment.status === 'paused' ||
+        assessment.status === 'closed'
+      ) {
+        return res.status(400).json({
+          success: false,
+          error: 'Questions are locked once an assessment is published.',
+        })
+      }
+
+      const { rawText, defaultMcqSeconds, defaultTextSeconds } = req.body || {}
+      if (!rawText || String(rawText).trim().length < 5) {
+        return res.status(400).json({
+          success: false,
+          error: 'Please paste your Hindi questions list.',
+        })
+      }
+
+      const parsed = await parseAndTranslateHindiQuestionsWithAI({
+        assessmentTitle: String(assessment.title || 'Assessment'),
+        rawText: String(rawText),
+        defaultMcqSeconds,
+        defaultTextSeconds,
+      })
+
+      res.json({ success: true, data: parsed })
+    } catch (err: any) {
+      res.status(500).json({
+        success: false,
+        error: err?.message || 'Failed to parse Hindi questions',
+      })
     }
   })
 

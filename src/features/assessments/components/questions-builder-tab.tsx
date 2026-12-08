@@ -47,6 +47,12 @@ export function QuestionsBuilderTab({
   )
   const [isTranslating, setIsTranslating] = useState(false)
 
+  // Paste Hindi Questions -> Bilingual (EN + HI) modal state
+  const [hindiImportOpen, setHindiImportOpen] = useState(false)
+  const [rawHindiText, setRawHindiText] = useState('')
+  const [hindiReplace, setHindiReplace] = useState(false)
+  const [isImportingHindi, setIsImportingHindi] = useState(false)
+
   // AI Test Generator modal state
   const [aiOpen, setAiOpen] = useState(false)
   const [isGenerating, setIsGenerating] = useState(false)
@@ -272,6 +278,49 @@ export function QuestionsBuilderTab({
     }
   }
 
+  const handleImportHindiQuestions = async () => {
+    if (rawHindiText.trim().length < 5) {
+      toast.error('Please paste your Hindi questions list.')
+      return
+    }
+    try {
+      setIsImportingHindi(true)
+      const parsed = await assessmentService.importHindiQuestionsWithAI(assessment.id, {
+        rawText: rawHindiText.trim(),
+      })
+      const now = Date.now()
+      const baseIndex = hindiReplace ? 0 : questions.length
+      const mapped: AssessmentQuestionItem[] = parsed.map((g, idx) => ({
+        id: `q_hi_${now}_${idx}`,
+        order_index: baseIndex + idx,
+        question_type: g.question_type,
+        question_text: g.question_text,
+        question_text_hi: g.question_text_hi || '',
+        time_limit_seconds: Math.max(0, Number(g.time_limit_seconds || 45)),
+        points: Math.max(1, Number(g.points || 1)),
+        rubric: g.rubric || '',
+        options: (g.options || []).map((o, oIdx) => ({
+          id: `opt_hi_${now}_${idx}_${oIdx}`,
+          text: o.text,
+          text_hi: o.text_hi || '',
+          is_correct: Boolean(o.is_correct),
+        })),
+      }))
+
+      setQuestions((prev) => (hindiReplace ? mapped : [...prev, ...mapped]))
+      setShowHindi(true)
+      setRawHindiText('')
+      setHindiImportOpen(false)
+      toast.success(
+        `Converted ${mapped.length} Hindi questions into English + हिंदी! Review and click "Save Questions".`
+      )
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to parse Hindi questions')
+    } finally {
+      setIsImportingHindi(false)
+    }
+  }
+
   return (
     <div className='space-y-4'>
       {isLocked && (
@@ -299,6 +348,15 @@ export function QuestionsBuilderTab({
               className='gap-1.5 text-xs'
             >
               <Sparkles className='size-3.5 text-amber-600' /> AI Test Generator
+            </Button>
+            <Button
+              type='button'
+              variant='secondary'
+              size='sm'
+              onClick={() => setHindiImportOpen(true)}
+              className='gap-1.5 text-xs'
+            >
+              <Languages className='size-3.5 text-emerald-700' /> Paste Hindi Qns (AI)
             </Button>
             <Button
               type='button'
@@ -339,9 +397,12 @@ export function QuestionsBuilderTab({
           <CardContent className='space-y-3'>
             <p className='text-sm text-muted-foreground'>No questions added yet.</p>
             {!isLocked && (
-              <div className='flex justify-center gap-2'>
+              <div className='flex flex-wrap justify-center gap-2'>
                 <Button size='sm' variant='secondary' onClick={() => setAiOpen(true)} className='gap-1.5'>
                   <Sparkles className='size-4 text-amber-600' /> Generate with AI
+                </Button>
+                <Button size='sm' variant='secondary' onClick={() => setHindiImportOpen(true)} className='gap-1.5'>
+                  <Languages className='size-4 text-emerald-700' /> Paste Hindi Qns (AI)
                 </Button>
                 <Button size='sm' onClick={handleAddQuestion} className='gap-1.5'>
                   <Plus className='size-4' /> Add First Question
@@ -712,6 +773,68 @@ export function QuestionsBuilderTab({
               ) : (
                 <>
                   <Sparkles className='size-3.5' /> Generate Questions
+                </>
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Paste Hindi Questions -> Bilingual (EN + HI) Modal */}
+      <Dialog open={hindiImportOpen} onOpenChange={setHindiImportOpen}>
+        <DialogContent className='max-w-xl'>
+          <DialogHeader>
+            <DialogTitle className='flex items-center gap-2'>
+              <Languages className='size-4 text-emerald-700' />
+              Paste Hindi Questions → Bilingual (EN + हिंदी)
+            </DialogTitle>
+            <DialogDescription className='text-xs'>
+              Paste your existing Hindi questions list (MCQs with options, short answers, or long questions). AI will structure them and generate English + हिंदी versions for every question and option.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className='space-y-3 py-2 text-xs'>
+            <Textarea
+              value={rawHindiText}
+              onChange={(e) => setRawHindiText(e.target.value)}
+              placeholder={
+                '1. गीता के किस अध्याय में कर्मयोग का वर्णन है?\n(a) अध्याय 2  (b) अध्याय 3*  (c) अध्याय 5  (d) अध्याय 18\n\n2. आप इस शिविर से क्या सीखना चाहते हैं? (संक्षिप्त उत्तर)'
+              }
+              rows={10}
+              className='text-xs'
+            />
+
+            <label className='flex items-center gap-2 cursor-pointer pt-1'>
+              <input
+                type='checkbox'
+                checked={hindiReplace}
+                onChange={(e) => setHindiReplace(e.target.checked)}
+                className='size-3.5 accent-primary'
+              />
+              <span className='text-xs text-muted-foreground'>
+                Replace existing questions instead of appending
+              </span>
+            </label>
+          </div>
+
+          <DialogFooter>
+            <Button type='button' variant='outline' size='sm' onClick={() => setHindiImportOpen(false)}>
+              Cancel
+            </Button>
+            <Button
+              type='button'
+              size='sm'
+              onClick={handleImportHindiQuestions}
+              disabled={isImportingHindi || rawHindiText.trim().length < 5}
+              className='gap-1.5'
+            >
+              {isImportingHindi ? (
+                <>
+                  <Loader2 className='size-3.5 animate-spin' /> Converting to EN + हिंदी...
+                </>
+              ) : (
+                <>
+                  <Languages className='size-3.5' /> Convert to Bilingual Questions
                 </>
               )}
             </Button>
