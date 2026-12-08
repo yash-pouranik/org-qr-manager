@@ -8,7 +8,7 @@ import { NavigationProgress } from '@/components/navigation-progress'
 import { GeneralError } from '@/features/errors/general-error'
 import { NotFoundError } from '@/features/errors/not-found-error'
 
-const APP_SUFFIX = 'Enterprise Portal'
+const APP_SUFFIX = 'Enterprise Tools Portal'
 
 function resolvePageTitle(pathname: string): string {
   if (pathname === '/' || pathname === '') return `Dashboard | ${APP_SUFFIX}`
@@ -33,7 +33,7 @@ function resolvePageTitle(pathname: string): string {
   if (pathname.startsWith('/help')) return `Help Center | ${APP_SUFFIX}`
   if (pathname.startsWith('/sign-in')) return `Sign In | ${APP_SUFFIX}`
   if (pathname.startsWith('/forgot-password')) return `Forgot Password | ${APP_SUFFIX}`
-  return `Organization QR & Assessment Portal`
+  return APP_SUFFIX
 }
 
 function RouteTitleSync() {
