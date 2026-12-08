@@ -675,37 +675,54 @@ export async function generateFormFieldsWithAI(input: {
 }
 
 /**
- * Translates an existing form's title, description, thank-you message, and fields into Hindi.
+ * Bidirectional EN <-> HI form translator using gpt-6-luna.
+ * Works whether the admin authored the form in English, Hindi (in either column), or a mix.
  */
 export async function translateFormToHindiWithAI(input: {
   title: string
+  title_hi?: string
   description: string
+  description_hi?: string
   thank_you_message: string
+  thank_you_message_hi?: string
   fields: Array<{
     id: string
     label: string
+    label_hi?: string
     placeholder: string
+    placeholder_hi?: string
     helper_text: string
-    options: Array<{ id: string; text: string }>
+    helper_text_hi?: string
+    options: Array<{ id: string; text: string; text_hi?: string }>
   }>
 }): Promise<{
+  title: string
   title_hi: string
+  description: string
   description_hi: string
+  thank_you_message: string
   thank_you_message_hi: string
   fields: Array<{
     id: string
+    label: string
     label_hi: string
+    placeholder: string
     placeholder_hi: string
+    helper_text: string
     helper_text_hi: string
-    options: Array<{ id: string; text_hi: string }>
+    options: Array<{ id: string; text: string; text_hi: string }>
   }>
 }> {
   const client = getOpenAiClient()
 
   const systemPrompt = [
-    'You are an expert English-to-Hindi translator for user-facing registration and feedback forms.',
-    'Translate title, description, thank_you_message, and every field label/placeholder/helper_text/option into natural, polite Hindi (Devanagari).',
-    'Keep every field id and option id EXACTLY identical to the input.',
+    'You are an expert bilingual English <-> Hindi (Devanagari) form translator.',
+    'The admin may have authored the form in English, in Hindi (even inside the primary English fields), or partially in both.',
+    'For EVERY item (title, description, thank_you_message, and each field label, placeholder, helper_text, and option):',
+    '- Output clear, natural English in the primary field (`title`, `description`, `thank_you_message`, `label`, `placeholder`, `helper_text`, `options[].text`).',
+    '- Output clear, polite Hindi (Devanagari) in the `_hi` field (`title_hi`, `description_hi`, `thank_you_message_hi`, `label_hi`, `placeholder_hi`, `helper_text_hi`, `options[].text_hi`).',
+    '- If an input string is empty in both languages, return "" for both.',
+    '- Keep every field `id` and option `id` EXACTLY identical to the input.',
   ].join('\n')
 
   const response = await client.chat.completions.create({
@@ -717,14 +734,17 @@ export async function translateFormToHindiWithAI(input: {
     response_format: {
       type: 'json_schema',
       json_schema: {
-        name: 'translated_form_hindi',
+        name: 'bilingual_form_sync',
         strict: true,
         schema: {
           type: 'object',
           additionalProperties: false,
           properties: {
+            title: { type: 'string' },
             title_hi: { type: 'string' },
+            description: { type: 'string' },
             description_hi: { type: 'string' },
+            thank_you_message: { type: 'string' },
             thank_you_message_hi: { type: 'string' },
             fields: {
               type: 'array',
@@ -733,8 +753,11 @@ export async function translateFormToHindiWithAI(input: {
                 additionalProperties: false,
                 properties: {
                   id: { type: 'string' },
+                  label: { type: 'string' },
                   label_hi: { type: 'string' },
+                  placeholder: { type: 'string' },
                   placeholder_hi: { type: 'string' },
+                  helper_text: { type: 'string' },
                   helper_text_hi: { type: 'string' },
                   options: {
                     type: 'array',
@@ -743,17 +766,35 @@ export async function translateFormToHindiWithAI(input: {
                       additionalProperties: false,
                       properties: {
                         id: { type: 'string' },
+                        text: { type: 'string' },
                         text_hi: { type: 'string' },
                       },
-                      required: ['id', 'text_hi'],
+                      required: ['id', 'text', 'text_hi'],
                     },
                   },
                 },
-                required: ['id', 'label_hi', 'placeholder_hi', 'helper_text_hi', 'options'],
+                required: [
+                  'id',
+                  'label',
+                  'label_hi',
+                  'placeholder',
+                  'placeholder_hi',
+                  'helper_text',
+                  'helper_text_hi',
+                  'options',
+                ],
               },
             },
           },
-          required: ['title_hi', 'description_hi', 'thank_you_message_hi', 'fields'],
+          required: [
+            'title',
+            'title_hi',
+            'description',
+            'description_hi',
+            'thank_you_message',
+            'thank_you_message_hi',
+            'fields',
+          ],
         },
       },
     },

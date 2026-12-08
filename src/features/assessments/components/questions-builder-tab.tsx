@@ -618,7 +618,7 @@ export function QuestionsBuilderTab({
 
       {/* AI Test Generator Modal */}
       <Dialog open={aiOpen} onOpenChange={setAiOpen}>
-        <DialogContent className='max-w-lg'>
+        <DialogContent className='max-w-lg max-h-[85vh] overflow-y-auto'>
           <DialogHeader>
             <DialogTitle className='flex items-center gap-2'>
               <Sparkles className='size-4 text-amber-600' />
@@ -782,7 +782,7 @@ export function QuestionsBuilderTab({
 
       {/* Paste Hindi Questions -> Bilingual (EN + HI) Modal */}
       <Dialog open={hindiImportOpen} onOpenChange={setHindiImportOpen}>
-        <DialogContent className='max-w-xl'>
+        <DialogContent className='max-w-xl max-h-[85vh] overflow-y-auto'>
           <DialogHeader>
             <DialogTitle className='flex items-center gap-2'>
               <Languages className='size-4 text-emerald-700' />
@@ -801,7 +801,7 @@ export function QuestionsBuilderTab({
                 '1. गीता के किस अध्याय में कर्मयोग का वर्णन है?\n(a) अध्याय 2  (b) अध्याय 3*  (c) अध्याय 5  (d) अध्याय 18\n\n2. आप इस शिविर से क्या सीखना चाहते हैं? (संक्षिप्त उत्तर)'
               }
               rows={10}
-              className='text-xs'
+              className='text-xs max-h-64 overflow-y-auto resize-y'
             />
 
             <label className='flex items-center gap-2 cursor-pointer pt-1'>

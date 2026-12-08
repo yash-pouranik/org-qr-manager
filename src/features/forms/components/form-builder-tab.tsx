@@ -236,24 +236,36 @@ export function FormBuilderTab({ form, onUpdated }: FormBuilderTabProps) {
     }
     try {
       setIsTranslating(true)
-      const res = await formService.translateToHindiWithAI(form.id, fields)
+      const res = await formService.translateToHindiWithAI(form.id, fields, {
+        title_hi: titleHi,
+        description_hi: descHi,
+      })
+      const nextTitle = res.title || form.title
+      const nextDesc = res.description || form.description
       const nextTitleHi = res.title_hi || titleHi
       const nextDescHi = res.description_hi || descHi
       const fMap = new Map(res.fields.map((f) => [f.id, f]))
       const nextFields = fields.map((f, idx) => {
         const tf = fMap.get(f.id)
         if (!tf) return { ...f, order_index: idx }
-        const optMap = new Map((tf.options || []).map((o) => [o.id, o.text_hi]))
+        const optMap = new Map((tf.options || []).map((o) => [o.id, o]))
         return {
           ...f,
           order_index: idx,
+          label: tf.label || f.label,
           label_hi: tf.label_hi || f.label_hi || '',
+          placeholder: tf.placeholder || f.placeholder || '',
           placeholder_hi: tf.placeholder_hi || f.placeholder_hi || '',
+          helper_text: tf.helper_text || f.helper_text || '',
           helper_text_hi: tf.helper_text_hi || f.helper_text_hi || '',
-          options: f.options.map((o) => ({
-            ...o,
-            text_hi: optMap.get(o.id) || o.text_hi || '',
-          })),
+          options: f.options.map((o) => {
+            const to = optMap.get(o.id)
+            return {
+              ...o,
+              text: to?.text || o.text,
+              text_hi: to?.text_hi || o.text_hi || '',
+            }
+          }),
         }
       })
       setTitleHi(nextTitleHi)
@@ -261,17 +273,21 @@ export function FormBuilderTab({ form, onUpdated }: FormBuilderTabProps) {
       setFields(nextFields)
       setShowHindi(true)
       await formService.update(form.id, {
+        title: nextTitle.trim(),
         title_hi: nextTitleHi.trim(),
+        description: nextDesc.trim() || ' ',
         description_hi: nextDescHi.trim(),
         fields: nextFields,
         settings: {
           ...form.settings,
+          thank_you_message:
+            res.thank_you_message || form.settings?.thank_you_message || '',
           thank_you_message_hi:
             res.thank_you_message_hi || form.settings?.thank_you_message_hi || '',
         },
       })
       onUpdated()
-      toast.success('Hindi translation generated & saved!')
+      toast.success('Bilingual EN ↔ हिंदी translation generated & saved!')
     } catch (err: any) {
       toast.error(err?.message || 'Hindi translation failed')
     } finally {
@@ -309,7 +325,7 @@ export function FormBuilderTab({ form, onUpdated }: FormBuilderTabProps) {
             ) : (
               <Languages className='size-3.5 text-primary' />
             )}
-            Translate to Hindi (AI)
+            Auto-Translate EN ↔ हिंदी (AI)
           </Button>
           <Button
             type='button'
@@ -597,7 +613,7 @@ export function FormBuilderTab({ form, onUpdated }: FormBuilderTabProps) {
 
       {/* AI Form Generator Modal */}
       <Dialog open={aiOpen} onOpenChange={setAiOpen}>
-        <DialogContent className='max-w-lg'>
+        <DialogContent className='max-w-lg max-h-[85vh] overflow-y-auto'>
           <DialogHeader>
             <DialogTitle className='flex items-center gap-2'>
               <Sparkles className='size-4 text-amber-600' /> AI Form Generator
@@ -615,6 +631,7 @@ export function FormBuilderTab({ form, onUpdated }: FormBuilderTabProps) {
                 onChange={(e) => setAiPrompt(e.target.value)}
                 placeholder='e.g. Youth Camp Registration with Full Name, Mobile Number, Email, Age, City, T-Shirt Size, Seva Interest (multi-select), and Dietary/Medical notes.'
                 rows={4}
+                className='max-h-56 overflow-y-auto resize-y'
               />
             </div>
 

@@ -205,26 +205,33 @@ export const formService = {
 
   async translateToHindiWithAI(
     id: string,
-    fields: FormFieldItem[]
+    fields: FormFieldItem[],
+    extra?: { title_hi?: string; description_hi?: string }
   ): Promise<{
+    title: string
     title_hi: string
+    description: string
     description_hi: string
+    thank_you_message: string
     thank_you_message_hi: string
     fields: Array<{
       id: string
+      label: string
       label_hi: string
+      placeholder: string
       placeholder_hi: string
+      helper_text: string
       helper_text_hi: string
-      options: Array<{ id: string; text_hi: string }>
+      options: Array<{ id: string; text: string; text_hi: string }>
     }>
   }> {
     const res = await apiFetch(`/api/admin/forms/${id}/ai/translate-hindi`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ fields }),
+      body: JSON.stringify({ fields, ...extra }),
     })
     const json = await res.json()
-    if (!res.ok || !json.success) throw new Error(json.error || 'Hindi translation failed')
+    if (!res.ok || !json.success) throw new Error(json.error || 'Bilingual translation failed')
     return json.data
   },
 

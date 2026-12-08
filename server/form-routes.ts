@@ -665,15 +665,27 @@ export function registerFormRoutes({
         const fields = Array.isArray(req.body?.fields) ? req.body.fields : form.fields || []
         const translated = await translateFormToHindiWithAI({
           title: String(form.title || ''),
+          title_hi: String(req.body?.title_hi ?? form.title_hi ?? ''),
           description: String(form.description || ''),
-          thank_you_message: String(form.settings?.thank_you_message || ''),
+          description_hi: String(req.body?.description_hi ?? form.description_hi ?? ''),
+          thank_you_message: String(form.settings?.thank_you_message || form.thank_you_message || ''),
+          thank_you_message_hi: String(
+            form.settings?.thank_you_message_hi || form.thank_you_message_hi || ''
+          ),
           fields: fields.map((f: any) => ({
             id: String(f.id),
             label: String(f.label || ''),
+            label_hi: String(f.label_hi || ''),
             placeholder: String(f.placeholder || ''),
+            placeholder_hi: String(f.placeholder_hi || ''),
             helper_text: String(f.helper_text || ''),
+            helper_text_hi: String(f.helper_text_hi || ''),
             options: Array.isArray(f.options)
-              ? f.options.map((o: any) => ({ id: String(o.id), text: String(o.text || '') }))
+              ? f.options.map((o: any) => ({
+                  id: String(o.id),
+                  text: String(o.text || ''),
+                  text_hi: String(o.text_hi || ''),
+                }))
               : [],
           })),
         })
