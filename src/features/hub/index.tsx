@@ -1,5 +1,5 @@
 import { useNavigate } from '@tanstack/react-router'
-import { QrCode, ClipboardCheck, ArrowRight, Building2, Users, Sparkles } from 'lucide-react'
+import { QrCode, ClipboardCheck, ArrowRight, Building2, Users, Sparkles, FileSpreadsheet } from 'lucide-react'
 import { Header } from '@/components/layout/header'
 import { Main } from '@/components/layout/main'
 import { ProfileDropdown } from '@/components/profile-dropdown'
@@ -23,6 +23,11 @@ export function ToolsHubPage() {
 
   const openAssessmentTool = (path: '/assessments' | '/assessments/create' = '/assessments') => {
     setActiveTool('assessment')
+    navigate({ to: path })
+  }
+
+  const openFormTool = (path: '/forms' | '/forms/create' = '/forms') => {
+    setActiveTool('form')
     navigate({ to: path })
   }
 
@@ -56,8 +61,8 @@ export function ToolsHubPage() {
           </p>
         </div>
 
-        {/* 2 Primary Tool Launchers */}
-        <div className='grid gap-6 md:grid-cols-2'>
+        {/* Primary Tool Launchers */}
+        <div className='grid gap-6 md:grid-cols-3'>
           {/* Tool 1: QR Management */}
           <Card
             onClick={() => openQrTool('/qr')}
@@ -146,6 +151,52 @@ export function ToolsHubPage() {
                 className='text-xs'
               >
                 Open Assessment Workspace
+              </Button>
+            </CardContent>
+          </Card>
+
+          {/* Tool 3: Custom Form Builder */}
+          <Card
+            onClick={() => openFormTool('/forms')}
+            className='group cursor-pointer border-border/70 transition-all hover:border-emerald-600/60 hover:shadow-md'
+          >
+            <CardHeader className='space-y-3'>
+              <div className='flex items-center justify-between'>
+                <div className='flex size-12 items-center justify-center rounded-xl bg-emerald-600/15 text-emerald-700 dark:text-emerald-400 group-hover:bg-emerald-700 group-hover:text-white transition-colors'>
+                  <FileSpreadsheet className='size-6' />
+                </div>
+                <ArrowRight className='size-5 text-muted-foreground group-hover:translate-x-1 group-hover:text-emerald-600 transition-all' />
+              </div>
+              <div>
+                <CardTitle className='text-xl'>Custom Form Builder</CardTitle>
+                <CardDescription className='mt-1.5 text-xs leading-relaxed'>
+                  Create bilingual EN/HI registration &amp; feedback forms with AI, generate QR codes, and export responses.
+                </CardDescription>
+              </div>
+            </CardHeader>
+            <CardContent className='flex flex-wrap gap-2 pt-0'>
+              {canCreateQr && (
+                <Button
+                  size='sm'
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    openFormTool('/forms/create')
+                  }}
+                  className='gap-1.5 text-xs bg-emerald-700 hover:bg-emerald-800 text-white'
+                >
+                  Create Form
+                </Button>
+              )}
+              <Button
+                size='sm'
+                variant='outline'
+                onClick={(e) => {
+                  e.stopPropagation()
+                  openFormTool('/forms')
+                }}
+                className='text-xs'
+              >
+                Open Forms
               </Button>
             </CardContent>
           </Card>

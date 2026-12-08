@@ -13,6 +13,7 @@ import {
   hubNavGroups,
   qrNavGroups,
   assessmentNavGroups,
+  formNavGroups,
   sharedNavGroups,
 } from './data/sidebar-data'
 import { NavGroup } from './nav-group'
@@ -35,6 +36,8 @@ export function AppSidebar() {
       setActiveTool('hub')
     } else if (pathname.startsWith('/assessments')) {
       setActiveTool('assessment')
+    } else if (pathname.startsWith('/forms')) {
+      setActiveTool('form')
     } else if (
       pathname.startsWith('/qr') ||
       pathname.startsWith('/analytics')
@@ -48,16 +51,20 @@ export function AppSidebar() {
       ? 'hub'
       : pathname.startsWith('/assessments')
         ? 'assessment'
-        : pathname.startsWith('/qr') || pathname.startsWith('/analytics')
-          ? 'qr'
-          : activeTool
+        : pathname.startsWith('/forms')
+          ? 'form'
+          : pathname.startsWith('/qr') || pathname.startsWith('/analytics')
+            ? 'qr'
+            : activeTool
 
   const toolGroups =
     resolvedTool === 'hub'
       ? hubNavGroups
       : resolvedTool === 'assessment'
         ? assessmentNavGroups
-        : qrNavGroups
+        : resolvedTool === 'form'
+          ? formNavGroups
+          : qrNavGroups
 
   const combinedGroups = [...toolGroups, ...sharedNavGroups]
 

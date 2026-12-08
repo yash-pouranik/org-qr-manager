@@ -19,6 +19,10 @@ function resolvePageTitle(pathname: string): string {
   if (pathname.includes('/assessments/') && pathname.endsWith('/manage')) return `Manage Assessment | ${APP_SUFFIX}`
   if (pathname.startsWith('/assessments')) return `Assessments | ${APP_SUFFIX}`
   if (pathname.startsWith('/a/')) return `Online Assessment | ${APP_SUFFIX}`
+  if (pathname.startsWith('/forms/create')) return `Create Form | ${APP_SUFFIX}`
+  if (pathname.includes('/forms/') && pathname.endsWith('/manage')) return `Manage Form | ${APP_SUFFIX}`
+  if (pathname.startsWith('/forms')) return `Form Builder | ${APP_SUFFIX}`
+  if (pathname.startsWith('/f/')) return `Form | ${APP_SUFFIX}`
   if (pathname.startsWith('/qr-codes/create') || pathname.startsWith('/qr/')) return `Create QR Code | ${APP_SUFFIX}`
   if (pathname.startsWith('/qr-codes')) return `QR Codes | ${APP_SUFFIX}`
   if (pathname.startsWith('/pay/')) return `Smart Donation Portal | ${APP_SUFFIX}`

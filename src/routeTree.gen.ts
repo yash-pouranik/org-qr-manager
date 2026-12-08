@@ -13,6 +13,7 @@ import { Route as SplatRouteImport } from './routes/$'
 import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/route'
 import { Route as AuthenticatedIndexRouteImport } from './routes/_authenticated/index'
 import { Route as PaySlugRouteImport } from './routes/pay/$slug'
+import { Route as FSlugRouteImport } from './routes/f/$slug'
 import { Route as ASlugRouteImport } from './routes/a/$slug'
 import { Route as errors503RouteImport } from './routes/(errors)/503'
 import { Route as errors500RouteImport } from './routes/(errors)/500'
@@ -30,17 +31,20 @@ import { Route as AuthenticatedQrIndexRouteImport } from './routes/_authenticate
 import { Route as AuthenticatedQrCodesIndexRouteImport } from './routes/_authenticated/qr-codes/index'
 import { Route as AuthenticatedHelpIndexRouteImport } from './routes/_authenticated/help/index'
 import { Route as AuthenticatedHelpCenterIndexRouteImport } from './routes/_authenticated/help-center/index'
+import { Route as AuthenticatedFormsIndexRouteImport } from './routes/_authenticated/forms/index'
 import { Route as AuthenticatedDepartmentsIndexRouteImport } from './routes/_authenticated/departments/index'
 import { Route as AuthenticatedAssessmentsIndexRouteImport } from './routes/_authenticated/assessments/index'
 import { Route as AuthenticatedAnalyticsIndexRouteImport } from './routes/_authenticated/analytics/index'
 import { Route as AuthenticatedSettingsAppearanceRouteImport } from './routes/_authenticated/settings/appearance'
 import { Route as AuthenticatedSettingsAccountRouteImport } from './routes/_authenticated/settings/account'
 import { Route as AuthenticatedQrCodesCreateRouteImport } from './routes/_authenticated/qr-codes/create'
+import { Route as AuthenticatedFormsCreateRouteImport } from './routes/_authenticated/forms/create'
 import { Route as AuthenticatedErrorsErrorRouteImport } from './routes/_authenticated/errors/$error'
 import { Route as AuthenticatedAssessmentsResultsRouteImport } from './routes/_authenticated/assessments/results'
 import { Route as AuthenticatedAssessmentsQuestionsRouteImport } from './routes/_authenticated/assessments/questions'
 import { Route as AuthenticatedAssessmentsParticipantsRouteImport } from './routes/_authenticated/assessments/participants'
 import { Route as AuthenticatedAssessmentsCreateRouteImport } from './routes/_authenticated/assessments/create'
+import { Route as AuthenticatedFormsIdManageRouteImport } from './routes/_authenticated/forms/$id/manage'
 import { Route as AuthenticatedAssessmentsIdManageRouteImport } from './routes/_authenticated/assessments/$id/manage'
 
 const SplatRoute = SplatRouteImport.update({
@@ -60,6 +64,11 @@ const AuthenticatedIndexRoute = AuthenticatedIndexRouteImport.update({
 const PaySlugRoute = PaySlugRouteImport.update({
   id: '/pay/$slug',
   path: '/pay/$slug',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const FSlugRoute = FSlugRouteImport.update({
+  id: '/f/$slug',
+  path: '/f/$slug',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ASlugRoute = ASlugRouteImport.update({
@@ -151,6 +160,11 @@ const AuthenticatedHelpCenterIndexRoute =
     path: '/help-center/',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedFormsIndexRoute = AuthenticatedFormsIndexRouteImport.update({
+  id: '/forms/',
+  path: '/forms/',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedDepartmentsIndexRoute =
   AuthenticatedDepartmentsIndexRouteImport.update({
     id: '/departments/',
@@ -187,6 +201,12 @@ const AuthenticatedQrCodesCreateRoute =
     path: '/qr-codes/create',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedFormsCreateRoute =
+  AuthenticatedFormsCreateRouteImport.update({
+    id: '/forms/create',
+    path: '/forms/create',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedErrorsErrorRoute =
   AuthenticatedErrorsErrorRouteImport.update({
     id: '/errors/$error',
@@ -217,6 +237,12 @@ const AuthenticatedAssessmentsCreateRoute =
     path: '/assessments/create',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedFormsIdManageRoute =
+  AuthenticatedFormsIdManageRouteImport.update({
+    id: '/forms/$id/manage',
+    path: '/forms/$id/manage',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedAssessmentsIdManageRoute =
   AuthenticatedAssessmentsIdManageRouteImport.update({
     id: '/assessments/$id/manage',
@@ -238,18 +264,21 @@ export interface FileRoutesByFullPath {
   '/500': typeof errors500Route
   '/503': typeof errors503Route
   '/a/$slug': typeof ASlugRoute
+  '/f/$slug': typeof FSlugRoute
   '/pay/$slug': typeof PaySlugRoute
   '/assessments/create': typeof AuthenticatedAssessmentsCreateRoute
   '/assessments/participants': typeof AuthenticatedAssessmentsParticipantsRoute
   '/assessments/questions': typeof AuthenticatedAssessmentsQuestionsRoute
   '/assessments/results': typeof AuthenticatedAssessmentsResultsRoute
   '/errors/$error': typeof AuthenticatedErrorsErrorRoute
+  '/forms/create': typeof AuthenticatedFormsCreateRoute
   '/qr-codes/create': typeof AuthenticatedQrCodesCreateRoute
   '/settings/account': typeof AuthenticatedSettingsAccountRoute
   '/settings/appearance': typeof AuthenticatedSettingsAppearanceRoute
   '/analytics/': typeof AuthenticatedAnalyticsIndexRoute
   '/assessments/': typeof AuthenticatedAssessmentsIndexRoute
   '/departments/': typeof AuthenticatedDepartmentsIndexRoute
+  '/forms/': typeof AuthenticatedFormsIndexRoute
   '/help-center/': typeof AuthenticatedHelpCenterIndexRoute
   '/help/': typeof AuthenticatedHelpIndexRoute
   '/qr-codes/': typeof AuthenticatedQrCodesIndexRoute
@@ -257,6 +286,7 @@ export interface FileRoutesByFullPath {
   '/settings/': typeof AuthenticatedSettingsIndexRoute
   '/users/': typeof AuthenticatedUsersIndexRoute
   '/assessments/$id/manage': typeof AuthenticatedAssessmentsIdManageRoute
+  '/forms/$id/manage': typeof AuthenticatedFormsIdManageRoute
 }
 export interface FileRoutesByTo {
   '/$': typeof SplatRoute
@@ -270,6 +300,7 @@ export interface FileRoutesByTo {
   '/500': typeof errors500Route
   '/503': typeof errors503Route
   '/a/$slug': typeof ASlugRoute
+  '/f/$slug': typeof FSlugRoute
   '/pay/$slug': typeof PaySlugRoute
   '/': typeof AuthenticatedIndexRoute
   '/assessments/create': typeof AuthenticatedAssessmentsCreateRoute
@@ -277,12 +308,14 @@ export interface FileRoutesByTo {
   '/assessments/questions': typeof AuthenticatedAssessmentsQuestionsRoute
   '/assessments/results': typeof AuthenticatedAssessmentsResultsRoute
   '/errors/$error': typeof AuthenticatedErrorsErrorRoute
+  '/forms/create': typeof AuthenticatedFormsCreateRoute
   '/qr-codes/create': typeof AuthenticatedQrCodesCreateRoute
   '/settings/account': typeof AuthenticatedSettingsAccountRoute
   '/settings/appearance': typeof AuthenticatedSettingsAppearanceRoute
   '/analytics': typeof AuthenticatedAnalyticsIndexRoute
   '/assessments': typeof AuthenticatedAssessmentsIndexRoute
   '/departments': typeof AuthenticatedDepartmentsIndexRoute
+  '/forms': typeof AuthenticatedFormsIndexRoute
   '/help-center': typeof AuthenticatedHelpCenterIndexRoute
   '/help': typeof AuthenticatedHelpIndexRoute
   '/qr-codes': typeof AuthenticatedQrCodesIndexRoute
@@ -290,6 +323,7 @@ export interface FileRoutesByTo {
   '/settings': typeof AuthenticatedSettingsIndexRoute
   '/users': typeof AuthenticatedUsersIndexRoute
   '/assessments/$id/manage': typeof AuthenticatedAssessmentsIdManageRoute
+  '/forms/$id/manage': typeof AuthenticatedFormsIdManageRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -306,6 +340,7 @@ export interface FileRoutesById {
   '/(errors)/500': typeof errors500Route
   '/(errors)/503': typeof errors503Route
   '/a/$slug': typeof ASlugRoute
+  '/f/$slug': typeof FSlugRoute
   '/pay/$slug': typeof PaySlugRoute
   '/_authenticated/': typeof AuthenticatedIndexRoute
   '/_authenticated/assessments/create': typeof AuthenticatedAssessmentsCreateRoute
@@ -313,12 +348,14 @@ export interface FileRoutesById {
   '/_authenticated/assessments/questions': typeof AuthenticatedAssessmentsQuestionsRoute
   '/_authenticated/assessments/results': typeof AuthenticatedAssessmentsResultsRoute
   '/_authenticated/errors/$error': typeof AuthenticatedErrorsErrorRoute
+  '/_authenticated/forms/create': typeof AuthenticatedFormsCreateRoute
   '/_authenticated/qr-codes/create': typeof AuthenticatedQrCodesCreateRoute
   '/_authenticated/settings/account': typeof AuthenticatedSettingsAccountRoute
   '/_authenticated/settings/appearance': typeof AuthenticatedSettingsAppearanceRoute
   '/_authenticated/analytics/': typeof AuthenticatedAnalyticsIndexRoute
   '/_authenticated/assessments/': typeof AuthenticatedAssessmentsIndexRoute
   '/_authenticated/departments/': typeof AuthenticatedDepartmentsIndexRoute
+  '/_authenticated/forms/': typeof AuthenticatedFormsIndexRoute
   '/_authenticated/help-center/': typeof AuthenticatedHelpCenterIndexRoute
   '/_authenticated/help/': typeof AuthenticatedHelpIndexRoute
   '/_authenticated/qr-codes/': typeof AuthenticatedQrCodesIndexRoute
@@ -326,6 +363,7 @@ export interface FileRoutesById {
   '/_authenticated/settings/': typeof AuthenticatedSettingsIndexRoute
   '/_authenticated/users/': typeof AuthenticatedUsersIndexRoute
   '/_authenticated/assessments/$id/manage': typeof AuthenticatedAssessmentsIdManageRoute
+  '/_authenticated/forms/$id/manage': typeof AuthenticatedFormsIdManageRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -343,18 +381,21 @@ export interface FileRouteTypes {
     | '/500'
     | '/503'
     | '/a/$slug'
+    | '/f/$slug'
     | '/pay/$slug'
     | '/assessments/create'
     | '/assessments/participants'
     | '/assessments/questions'
     | '/assessments/results'
     | '/errors/$error'
+    | '/forms/create'
     | '/qr-codes/create'
     | '/settings/account'
     | '/settings/appearance'
     | '/analytics/'
     | '/assessments/'
     | '/departments/'
+    | '/forms/'
     | '/help-center/'
     | '/help/'
     | '/qr-codes/'
@@ -362,6 +403,7 @@ export interface FileRouteTypes {
     | '/settings/'
     | '/users/'
     | '/assessments/$id/manage'
+    | '/forms/$id/manage'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/$'
@@ -375,6 +417,7 @@ export interface FileRouteTypes {
     | '/500'
     | '/503'
     | '/a/$slug'
+    | '/f/$slug'
     | '/pay/$slug'
     | '/'
     | '/assessments/create'
@@ -382,12 +425,14 @@ export interface FileRouteTypes {
     | '/assessments/questions'
     | '/assessments/results'
     | '/errors/$error'
+    | '/forms/create'
     | '/qr-codes/create'
     | '/settings/account'
     | '/settings/appearance'
     | '/analytics'
     | '/assessments'
     | '/departments'
+    | '/forms'
     | '/help-center'
     | '/help'
     | '/qr-codes'
@@ -395,6 +440,7 @@ export interface FileRouteTypes {
     | '/settings'
     | '/users'
     | '/assessments/$id/manage'
+    | '/forms/$id/manage'
   id:
     | '__root__'
     | '/_authenticated'
@@ -410,6 +456,7 @@ export interface FileRouteTypes {
     | '/(errors)/500'
     | '/(errors)/503'
     | '/a/$slug'
+    | '/f/$slug'
     | '/pay/$slug'
     | '/_authenticated/'
     | '/_authenticated/assessments/create'
@@ -417,12 +464,14 @@ export interface FileRouteTypes {
     | '/_authenticated/assessments/questions'
     | '/_authenticated/assessments/results'
     | '/_authenticated/errors/$error'
+    | '/_authenticated/forms/create'
     | '/_authenticated/qr-codes/create'
     | '/_authenticated/settings/account'
     | '/_authenticated/settings/appearance'
     | '/_authenticated/analytics/'
     | '/_authenticated/assessments/'
     | '/_authenticated/departments/'
+    | '/_authenticated/forms/'
     | '/_authenticated/help-center/'
     | '/_authenticated/help/'
     | '/_authenticated/qr-codes/'
@@ -430,6 +479,7 @@ export interface FileRouteTypes {
     | '/_authenticated/settings/'
     | '/_authenticated/users/'
     | '/_authenticated/assessments/$id/manage'
+    | '/_authenticated/forms/$id/manage'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -445,6 +495,7 @@ export interface RootRouteChildren {
   errors500Route: typeof errors500Route
   errors503Route: typeof errors503Route
   ASlugRoute: typeof ASlugRoute
+  FSlugRoute: typeof FSlugRoute
   PaySlugRoute: typeof PaySlugRoute
 }
 
@@ -476,6 +527,13 @@ declare module '@tanstack/react-router' {
       path: '/pay/$slug'
       fullPath: '/pay/$slug'
       preLoaderRoute: typeof PaySlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/f/$slug': {
+      id: '/f/$slug'
+      path: '/f/$slug'
+      fullPath: '/f/$slug'
+      preLoaderRoute: typeof FSlugRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/a/$slug': {
@@ -597,6 +655,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedHelpCenterIndexRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/forms/': {
+      id: '/_authenticated/forms/'
+      path: '/forms'
+      fullPath: '/forms/'
+      preLoaderRoute: typeof AuthenticatedFormsIndexRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/departments/': {
       id: '/_authenticated/departments/'
       path: '/departments'
@@ -639,6 +704,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedQrCodesCreateRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/forms/create': {
+      id: '/_authenticated/forms/create'
+      path: '/forms/create'
+      fullPath: '/forms/create'
+      preLoaderRoute: typeof AuthenticatedFormsCreateRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/errors/$error': {
       id: '/_authenticated/errors/$error'
       path: '/errors/$error'
@@ -672,6 +744,13 @@ declare module '@tanstack/react-router' {
       path: '/assessments/create'
       fullPath: '/assessments/create'
       preLoaderRoute: typeof AuthenticatedAssessmentsCreateRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
+    '/_authenticated/forms/$id/manage': {
+      id: '/_authenticated/forms/$id/manage'
+      path: '/forms/$id/manage'
+      fullPath: '/forms/$id/manage'
+      preLoaderRoute: typeof AuthenticatedFormsIdManageRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/assessments/$id/manage': {
@@ -710,16 +789,19 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedAssessmentsQuestionsRoute: typeof AuthenticatedAssessmentsQuestionsRoute
   AuthenticatedAssessmentsResultsRoute: typeof AuthenticatedAssessmentsResultsRoute
   AuthenticatedErrorsErrorRoute: typeof AuthenticatedErrorsErrorRoute
+  AuthenticatedFormsCreateRoute: typeof AuthenticatedFormsCreateRoute
   AuthenticatedQrCodesCreateRoute: typeof AuthenticatedQrCodesCreateRoute
   AuthenticatedAnalyticsIndexRoute: typeof AuthenticatedAnalyticsIndexRoute
   AuthenticatedAssessmentsIndexRoute: typeof AuthenticatedAssessmentsIndexRoute
   AuthenticatedDepartmentsIndexRoute: typeof AuthenticatedDepartmentsIndexRoute
+  AuthenticatedFormsIndexRoute: typeof AuthenticatedFormsIndexRoute
   AuthenticatedHelpCenterIndexRoute: typeof AuthenticatedHelpCenterIndexRoute
   AuthenticatedHelpIndexRoute: typeof AuthenticatedHelpIndexRoute
   AuthenticatedQrCodesIndexRoute: typeof AuthenticatedQrCodesIndexRoute
   AuthenticatedQrIndexRoute: typeof AuthenticatedQrIndexRoute
   AuthenticatedUsersIndexRoute: typeof AuthenticatedUsersIndexRoute
   AuthenticatedAssessmentsIdManageRoute: typeof AuthenticatedAssessmentsIdManageRoute
+  AuthenticatedFormsIdManageRoute: typeof AuthenticatedFormsIdManageRoute
 }
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
@@ -732,16 +814,19 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
     AuthenticatedAssessmentsQuestionsRoute,
   AuthenticatedAssessmentsResultsRoute: AuthenticatedAssessmentsResultsRoute,
   AuthenticatedErrorsErrorRoute: AuthenticatedErrorsErrorRoute,
+  AuthenticatedFormsCreateRoute: AuthenticatedFormsCreateRoute,
   AuthenticatedQrCodesCreateRoute: AuthenticatedQrCodesCreateRoute,
   AuthenticatedAnalyticsIndexRoute: AuthenticatedAnalyticsIndexRoute,
   AuthenticatedAssessmentsIndexRoute: AuthenticatedAssessmentsIndexRoute,
   AuthenticatedDepartmentsIndexRoute: AuthenticatedDepartmentsIndexRoute,
+  AuthenticatedFormsIndexRoute: AuthenticatedFormsIndexRoute,
   AuthenticatedHelpCenterIndexRoute: AuthenticatedHelpCenterIndexRoute,
   AuthenticatedHelpIndexRoute: AuthenticatedHelpIndexRoute,
   AuthenticatedQrCodesIndexRoute: AuthenticatedQrCodesIndexRoute,
   AuthenticatedQrIndexRoute: AuthenticatedQrIndexRoute,
   AuthenticatedUsersIndexRoute: AuthenticatedUsersIndexRoute,
   AuthenticatedAssessmentsIdManageRoute: AuthenticatedAssessmentsIdManageRoute,
+  AuthenticatedFormsIdManageRoute: AuthenticatedFormsIdManageRoute,
 }
 
 const AuthenticatedRouteRouteWithChildren =
@@ -760,6 +845,7 @@ const rootRouteChildren: RootRouteChildren = {
   errors500Route: errors500Route,
   errors503Route: errors503Route,
   ASlugRoute: ASlugRoute,
+  FSlugRoute: FSlugRoute,
   PaySlugRoute: PaySlugRoute,
 }
 export const routeTree = rootRouteImport

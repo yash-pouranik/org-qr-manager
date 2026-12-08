@@ -1,0 +1,434 @@
+import { useEffect, useState } from 'react'
+import { useParams } from '@tanstack/react-router'
+import {
+  AlertTriangle,
+  CheckCircle2,
+  Languages,
+  Lock,
+  Send,
+  Sparkles,
+} from 'lucide-react'
+import { toast } from 'sonner'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
+import { Textarea } from '@/components/ui/textarea'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import { PublicFormPayload, formService } from '@/services/form-service'
+
+type Lang = 'en' | 'hi'
+
+const COPY = {
+  en: {
+    badge: 'Organization Form Portal',
+    loading: 'Loading Form...',
+    unavailable: 'Form Unavailable',
+    invalid: 'Invalid form link.',
+    pausedTitle: 'Form Paused',
+    notOpenTitle: 'Form Not Open Yet',
+    draftDesc: 'This form is currently in draft mode.',
+    pausedDesc: 'This form is temporarily paused by the administrator.',
+    closedTitle: 'Form Closed',
+    closedDesc: 'This form is no longer accepting responses.',
+    submittedTitle: 'Response Submitted!',
+    chooseLang: 'Preferred Language',
+    selectOption: 'Select an option...',
+    submit: 'Submit Response',
+    submitting: 'Submitting...',
+    requiredErr: (label: string) => `Please fill in required field: ${label}`,
+  },
+  hi: {
+    badge: 'संगठन फॉर्म पोर्टल',
+    loading: 'फॉर्म लोड हो रहा है...',
+    unavailable: 'फॉर्म उपलब्ध नहीं है',
+    invalid: 'अमान्य फॉर्म लिंक।',
+    pausedTitle: 'फॉर्म अस्थायी रूप से रोका गया है',
+    notOpenTitle: 'फॉर्म अभी खुला नहीं है',
+    draftDesc: 'यह फॉर्म अभी ड्राफ्ट मोड में है।',
+    pausedDesc: 'यह फॉर्म व्यवस्थापक द्वारा अस्थायी रूप से रोका गया है।',
+    closedTitle: 'फॉर्म बंद हो गया है',
+    closedDesc: 'यह फॉर्म अब नए उत्तर स्वीकार नहीं कर रहा है।',
+    submittedTitle: 'उत्तर सफलतापूर्वक जमा हो गया!',
+    chooseLang: 'भाषा चुनें',
+    selectOption: 'एक विकल्प चुनें...',
+    submit: 'फॉर्म जमा करें',
+    submitting: 'जमा किया जा रहा है...',
+    requiredErr: (label: string) => `कृपया आवश्यक फ़ील्ड भरें: ${label}`,
+  },
+} as const
+
+export function PublicFormRunner() {
+  const { slug } = useParams({ strict: false }) as { slug: string }
+
+  const [lang, setLang] = useState<Lang>(() =>
+    localStorage.getItem(`form_lang_${slug}`) === 'hi' ? 'hi' : 'en'
+  )
+  const updateLang = (next: Lang) => {
+    setLang(next)
+    localStorage.setItem(`form_lang_${slug}`, next)
+  }
+  const t = COPY[lang]
+
+  const [loading, setLoading] = useState(true)
+  const [form, setForm] = useState<PublicFormPayload | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
+
+  const [answers, setAnswers] = useState<Record<string, string | string[]>>({})
+  const [isSubmitting, setIsSubmitting] = useState(false)
+  const [submittedMsg, setSubmittedMsg] = useState<string | null>(null)
+
+  useEffect(() => {
+    let active = true
+    async function load() {
+      try {
+        setLoading(true)
+        const data = await formService.getPublicForm(slug)
+        if (active) {
+          setForm(data)
+          document.title = `${data.title} | Form`
+        }
+      } catch (err: any) {
+        if (active) setLoadError(err?.message || 'Form not found')
+      } finally {
+        if (active) setLoading(false)
+      }
+    }
+    load()
+    return () => {
+      active = false
+    }
+  }, [slug])
+
+  const setFieldVal = (fieldId: string, val: string | string[]) => {
+    setAnswers((prev) => ({ ...prev, [fieldId]: val }))
+  }
+
+  const toggleCheckboxOption = (fieldId: string, optText: string) => {
+    const curr = Array.isArray(answers[fieldId]) ? (answers[fieldId] as string[]) : []
+    setFieldVal(
+      fieldId,
+      curr.includes(optText) ? curr.filter((v) => v !== optText) : [...curr, optText]
+    )
+  }
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (!form) return
+
+    for (const f of form.fields) {
+      const val = answers[f.id]
+      const empty =
+        val === undefined ||
+        val === null ||
+        (Array.isArray(val) ? val.length === 0 : String(val).trim() === '')
+      if (f.required && empty) {
+        const lbl = lang === 'hi' && f.label_hi?.trim() ? f.label_hi : f.label
+        toast.error(t.requiredErr(lbl))
+        return
+      }
+    }
+
+    try {
+      setIsSubmitting(true)
+      const res = await formService.submitPublicForm(slug, { answers, language: lang })
+      setSubmittedMsg(res.message)
+    } catch (err: any) {
+      toast.error(err?.message || 'Submission failed')
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
+  const bgClass =
+    'relative min-h-screen bg-gradient-to-br from-emerald-100 via-amber-50 to-orange-100 text-stone-900 py-14 px-4 flex flex-col items-center justify-center'
+
+  const LanguageTogglePill = (
+    <div className='fixed top-4 right-4 z-50 flex items-center gap-1 rounded-full border border-emerald-300/80 bg-white/95 p-1 shadow-md backdrop-blur-sm'>
+      <Languages className='size-3.5 text-emerald-700 ml-2 mr-1' />
+      <button
+        type='button'
+        onClick={() => updateLang('en')}
+        className={`rounded-full px-3 py-1 text-xs font-semibold transition-colors cursor-pointer ${
+          lang === 'en' ? 'bg-emerald-700 text-white' : 'text-stone-700 hover:bg-emerald-50'
+        }`}
+      >
+        English
+      </button>
+      <button
+        type='button'
+        onClick={() => updateLang('hi')}
+        className={`rounded-full px-3 py-1 text-xs font-semibold transition-colors cursor-pointer ${
+          lang === 'hi' ? 'bg-emerald-700 text-white' : 'text-stone-700 hover:bg-emerald-50'
+        }`}
+      >
+        हिंदी
+      </button>
+    </div>
+  )
+
+  if (loading) {
+    return (
+      <div className={bgClass}>
+        {LanguageTogglePill}
+        <div className='text-center space-y-3'>
+          <div className='size-9 animate-spin rounded-full border-2 border-emerald-700 border-t-transparent mx-auto' />
+          <p className='text-xs font-medium text-emerald-900'>{t.loading}</p>
+        </div>
+      </div>
+    )
+  }
+
+  if (loadError || !form) {
+    return (
+      <div className={bgClass}>
+        {LanguageTogglePill}
+        <Card className='w-full max-w-md text-center bg-white/95 border-red-200 text-stone-900 shadow-xl'>
+          <CardHeader>
+            <AlertTriangle className='mx-auto size-10 text-red-600 mb-2' />
+            <CardTitle>{t.unavailable}</CardTitle>
+            <CardDescription className='text-stone-600'>{loadError || t.invalid}</CardDescription>
+          </CardHeader>
+        </Card>
+      </div>
+    )
+  }
+
+  if (submittedMsg) {
+    const tyText =
+      lang === 'hi'
+        ? form.thank_you_message_hi || submittedMsg
+        : form.thank_you_message || submittedMsg
+    return (
+      <div className={bgClass}>
+        {LanguageTogglePill}
+        <Card className='w-full max-w-md text-center bg-white/95 border-emerald-300 text-stone-900 shadow-xl'>
+          <CardHeader className='space-y-3'>
+            <div className='mx-auto flex size-14 items-center justify-center rounded-full bg-emerald-100 text-emerald-700'>
+              <CheckCircle2 className='size-8' />
+            </div>
+            <CardTitle className='text-2xl text-emerald-950'>{t.submittedTitle}</CardTitle>
+            <CardDescription className='text-sm text-stone-600 leading-relaxed pt-1'>
+              {tyText}
+            </CardDescription>
+          </CardHeader>
+        </Card>
+      </div>
+    )
+  }
+
+  const displayTitle = lang === 'hi' && form.title_hi?.trim() ? form.title_hi : form.title
+  const displayDesc =
+    lang === 'hi' && form.description_hi?.trim() ? form.description_hi : form.description
+
+  return (
+    <div className={bgClass}>
+      {LanguageTogglePill}
+      <div className='w-full max-w-2xl space-y-5'>
+        <div className='text-center space-y-2'>
+          <div className='inline-flex items-center gap-1.5 rounded-full border border-amber-400/60 bg-white/80 px-3.5 py-1 text-xs font-semibold text-amber-800 shadow-xs'>
+            <Sparkles className='size-3.5 text-amber-500' />
+            <span>{t.badge}</span>
+          </div>
+          <h1 className='text-2xl sm:text-3xl font-bold tracking-tight text-emerald-950'>
+            {displayTitle}
+          </h1>
+          {displayDesc && <p className='text-sm text-stone-700 max-w-lg mx-auto'>{displayDesc}</p>}
+        </div>
+
+        {form.window_status !== 'live' ? (
+          <Card className='text-center bg-white/95 border-amber-200 text-stone-900 shadow-xl'>
+            <CardHeader>
+              <Lock className='mx-auto size-10 text-amber-600 mb-2' />
+              <CardTitle>
+                {form.window_status === 'paused'
+                  ? t.pausedTitle
+                  : form.window_status === 'closed'
+                    ? t.closedTitle
+                    : t.notOpenTitle}
+              </CardTitle>
+              <CardDescription className='text-stone-600'>
+                {form.window_status === 'draft'
+                  ? t.draftDesc
+                  : form.window_status === 'paused'
+                    ? t.pausedDesc
+                    : t.closedDesc}
+              </CardDescription>
+            </CardHeader>
+          </Card>
+        ) : (
+          <Card className='bg-white/95 border-emerald-200/80 text-stone-900 shadow-xl'>
+            <CardContent className='pt-6'>
+              <form onSubmit={handleSubmit} className='space-y-5'>
+                {form.fields.map((field) => {
+                  const label =
+                    lang === 'hi' && field.label_hi?.trim() ? field.label_hi : field.label
+                  const placeholder =
+                    lang === 'hi' && field.placeholder_hi?.trim()
+                      ? field.placeholder_hi
+                      : field.placeholder || ''
+
+                  return (
+                    <div key={field.id} className='space-y-1.5'>
+                      <Label className='text-sm font-medium text-stone-800'>
+                        {label}
+                        {field.required && <span className='text-red-600 ml-1'>*</span>}
+                      </Label>
+
+                      {field.type === 'short_text' && (
+                        <Input
+                          value={String(answers[field.id] || '')}
+                          onChange={(e) => setFieldVal(field.id, e.target.value)}
+                          placeholder={placeholder}
+                          className='bg-white border-stone-300 text-stone-900'
+                          required={field.required}
+                        />
+                      )}
+
+                      {field.type === 'long_text' && (
+                        <Textarea
+                          value={String(answers[field.id] || '')}
+                          onChange={(e) => setFieldVal(field.id, e.target.value)}
+                          placeholder={placeholder}
+                          rows={4}
+                          className='bg-white border-stone-300 text-stone-900'
+                          required={field.required}
+                        />
+                      )}
+
+                      {(field.type === 'number' ||
+                        field.type === 'phone' ||
+                        field.type === 'email' ||
+                        field.type === 'date') && (
+                        <Input
+                          type={
+                            field.type === 'phone'
+                              ? 'tel'
+                              : field.type === 'number'
+                                ? 'number'
+                                : field.type
+                          }
+                          value={String(answers[field.id] || '')}
+                          onChange={(e) => setFieldVal(field.id, e.target.value)}
+                          placeholder={placeholder}
+                          className='bg-white border-stone-300 text-stone-900'
+                          required={field.required}
+                        />
+                      )}
+
+                      {field.type === 'dropdown' && (
+                        <Select
+                          value={String(answers[field.id] || '')}
+                          onValueChange={(v) => setFieldVal(field.id, v)}
+                        >
+                          <SelectTrigger className='bg-white border-stone-300 text-stone-900'>
+                            <SelectValue placeholder={t.selectOption} />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {field.options.map((opt) => {
+                              const optLabel =
+                                lang === 'hi' && opt.text_hi?.trim() ? opt.text_hi : opt.text
+                              return (
+                                <SelectItem key={opt.id} value={opt.text}>
+                                  {optLabel}
+                                </SelectItem>
+                              )
+                            })}
+                          </SelectContent>
+                        </Select>
+                      )}
+
+                      {field.type === 'radio' && (
+                        <div className='space-y-2 pt-1'>
+                          {field.options.map((opt) => {
+                            const optLabel =
+                              lang === 'hi' && opt.text_hi?.trim() ? opt.text_hi : opt.text
+                            const checked = answers[field.id] === opt.text
+                            return (
+                              <button
+                                key={opt.id}
+                                type='button'
+                                onClick={() => setFieldVal(field.id, opt.text)}
+                                className={`w-full flex items-center gap-3 rounded-xl border p-3 text-left text-sm cursor-pointer ${
+                                  checked
+                                    ? 'border-emerald-600 bg-emerald-50 text-emerald-950 font-medium'
+                                    : 'border-stone-200 bg-white text-stone-800 hover:border-emerald-300'
+                                }`}
+                              >
+                                <span
+                                  className={`size-4 rounded-full border flex items-center justify-center ${
+                                    checked
+                                      ? 'border-emerald-600 bg-emerald-600 text-white'
+                                      : 'border-stone-400'
+                                  }`}
+                                >
+                                  {checked && <span className='size-1.5 rounded-full bg-current' />}
+                                </span>
+                                <span>{optLabel}</span>
+                              </button>
+                            )
+                          })}
+                        </div>
+                      )}
+
+                      {field.type === 'checkbox' && (
+                        <div className='space-y-2 pt-1'>
+                          {field.options.map((opt) => {
+                            const optLabel =
+                              lang === 'hi' && opt.text_hi?.trim() ? opt.text_hi : opt.text
+                            const selected = Array.isArray(answers[field.id])
+                              ? (answers[field.id] as string[]).includes(opt.text)
+                              : false
+                            return (
+                              <button
+                                key={opt.id}
+                                type='button'
+                                onClick={() => toggleCheckboxOption(field.id, opt.text)}
+                                className={`w-full flex items-center gap-3 rounded-xl border p-3 text-left text-sm cursor-pointer ${
+                                  selected
+                                    ? 'border-emerald-600 bg-emerald-50 text-emerald-950 font-medium'
+                                    : 'border-stone-200 bg-white text-stone-800 hover:border-emerald-300'
+                                }`}
+                              >
+                                <span
+                                  className={`size-4 rounded-sm border flex items-center justify-center ${
+                                    selected
+                                      ? 'border-emerald-600 bg-emerald-600 text-white'
+                                      : 'border-stone-400'
+                                  }`}
+                                >
+                                  {selected && <span className='size-2 rounded-xs bg-current' />}
+                                </span>
+                                <span>{optLabel}</span>
+                              </button>
+                            )
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  )
+                })}
+
+                <Button
+                  type='submit'
+                  size='lg'
+                  disabled={isSubmitting}
+                  className='w-full gap-2 bg-emerald-700 hover:bg-emerald-800 text-white font-semibold cursor-pointer'
+                >
+                  <Send className='size-4' />
+                  {isSubmitting ? t.submitting : t.submit}
+                </Button>
+              </form>
+            </CardContent>
+          </Card>
+        )}
+      </div>
+    </div>
+  )
+}

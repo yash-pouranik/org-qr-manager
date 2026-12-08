@@ -541,3 +541,228 @@ export async function parseAndTranslateHindiQuestionsWithAI(input: {
   const parsed = JSON.parse(content) as { questions: BilingualQuestionOutput[] }
   return Array.isArray(parsed.questions) ? parsed.questions : []
 }
+
+export type AiFormFieldType =
+  | 'short_text'
+  | 'long_text'
+  | 'number'
+  | 'phone'
+  | 'email'
+  | 'date'
+  | 'dropdown'
+  | 'radio'
+  | 'checkbox'
+
+export interface GeneratedFormFieldOutput {
+  type: AiFormFieldType
+  label: string
+  label_hi: string
+  placeholder: string
+  placeholder_hi: string
+  helper_text: string
+  required: boolean
+  options: Array<{ text: string; text_hi: string }>
+}
+
+/**
+ * Generates bilingual (English + Hindi) form fields from a natural-language prompt using gpt-6-luna.
+ */
+export async function generateFormFieldsWithAI(input: {
+  formTitle: string
+  prompt: string
+  fieldCount?: number
+}): Promise<GeneratedFormFieldOutput[]> {
+  const client = getOpenAiClient()
+  const count = Math.min(25, Math.max(2, Number(input.fieldCount || 7)))
+
+  const systemPrompt = [
+    'You are an expert UX form designer and bilingual (English + Hindi) copywriter.',
+    'Generate clean, practical form fields matching the requested topic and approximate count.',
+    'Rules:',
+    '- Supported types: short_text, long_text, number, phone, email, date, dropdown, radio, checkbox.',
+    '- Provide BOTH clear English ("label", "placeholder", "options[].text") AND natural Hindi in Devanagari ("label_hi", "placeholder_hi", "options[].text_hi").',
+    '- For dropdown, radio, checkbox: provide 2-6 realistic options; for all other types: options must be [].',
+    '- Set required=true for essential fields (e.g. Full Name, Phone/Email) and false for optional feedback fields.',
+  ].join('\n')
+
+  const response = await client.chat.completions.create({
+    model: AI_MODEL,
+    messages: [
+      { role: 'system', content: systemPrompt },
+      {
+        role: 'user',
+        content: JSON.stringify({
+          form_title: input.formTitle,
+          prompt: input.prompt,
+          target_field_count: count,
+        }),
+      },
+    ],
+    response_format: {
+      type: 'json_schema',
+      json_schema: {
+        name: 'generated_bilingual_form_fields',
+        strict: true,
+        schema: {
+          type: 'object',
+          additionalProperties: false,
+          properties: {
+            fields: {
+              type: 'array',
+              items: {
+                type: 'object',
+                additionalProperties: false,
+                properties: {
+                  type: {
+                    type: 'string',
+                    enum: [
+                      'short_text',
+                      'long_text',
+                      'number',
+                      'phone',
+                      'email',
+                      'date',
+                      'dropdown',
+                      'radio',
+                      'checkbox',
+                    ],
+                  },
+                  label: { type: 'string' },
+                  label_hi: { type: 'string' },
+                  placeholder: { type: 'string' },
+                  placeholder_hi: { type: 'string' },
+                  helper_text: { type: 'string' },
+                  required: { type: 'boolean' },
+                  options: {
+                    type: 'array',
+                    items: {
+                      type: 'object',
+                      additionalProperties: false,
+                      properties: {
+                        text: { type: 'string' },
+                        text_hi: { type: 'string' },
+                      },
+                      required: ['text', 'text_hi'],
+                    },
+                  },
+                },
+                required: [
+                  'type',
+                  'label',
+                  'label_hi',
+                  'placeholder',
+                  'placeholder_hi',
+                  'helper_text',
+                  'required',
+                  'options',
+                ],
+              },
+            },
+          },
+          required: ['fields'],
+        },
+      },
+    },
+  })
+
+  const content = response.choices[0]?.message?.content
+  if (!content) {
+    throw new Error('AI returned an empty response while generating form fields.')
+  }
+
+  const parsed = JSON.parse(content) as { fields: GeneratedFormFieldOutput[] }
+  return Array.isArray(parsed.fields) ? parsed.fields : []
+}
+
+/**
+ * Translates an existing form's title, description, thank-you message, and fields into Hindi.
+ */
+export async function translateFormToHindiWithAI(input: {
+  title: string
+  description: string
+  thank_you_message: string
+  fields: Array<{
+    id: string
+    label: string
+    placeholder: string
+    helper_text: string
+    options: Array<{ id: string; text: string }>
+  }>
+}): Promise<{
+  title_hi: string
+  description_hi: string
+  thank_you_message_hi: string
+  fields: Array<{
+    id: string
+    label_hi: string
+    placeholder_hi: string
+    helper_text_hi: string
+    options: Array<{ id: string; text_hi: string }>
+  }>
+}> {
+  const client = getOpenAiClient()
+
+  const systemPrompt = [
+    'You are an expert English-to-Hindi translator for user-facing registration and feedback forms.',
+    'Translate title, description, thank_you_message, and every field label/placeholder/helper_text/option into natural, polite Hindi (Devanagari).',
+    'Keep every field id and option id EXACTLY identical to the input.',
+  ].join('\n')
+
+  const response = await client.chat.completions.create({
+    model: AI_MODEL,
+    messages: [
+      { role: 'system', content: systemPrompt },
+      { role: 'user', content: JSON.stringify(input) },
+    ],
+    response_format: {
+      type: 'json_schema',
+      json_schema: {
+        name: 'translated_form_hindi',
+        strict: true,
+        schema: {
+          type: 'object',
+          additionalProperties: false,
+          properties: {
+            title_hi: { type: 'string' },
+            description_hi: { type: 'string' },
+            thank_you_message_hi: { type: 'string' },
+            fields: {
+              type: 'array',
+              items: {
+                type: 'object',
+                additionalProperties: false,
+                properties: {
+                  id: { type: 'string' },
+                  label_hi: { type: 'string' },
+                  placeholder_hi: { type: 'string' },
+                  helper_text_hi: { type: 'string' },
+                  options: {
+                    type: 'array',
+                    items: {
+                      type: 'object',
+                      additionalProperties: false,
+                      properties: {
+                        id: { type: 'string' },
+                        text_hi: { type: 'string' },
+                      },
+                      required: ['id', 'text_hi'],
+                    },
+                  },
+                },
+                required: ['id', 'label_hi', 'placeholder_hi', 'helper_text_hi', 'options'],
+              },
+            },
+          },
+          required: ['title_hi', 'description_hi', 'thank_you_message_hi', 'fields'],
+        },
+      },
+    },
+  })
+
+  const content = response.choices[0]?.message?.content
+  if (!content) {
+    throw new Error('AI returned an empty form translation response.')
+  }
+
+  return JSON.parse(content)
+}

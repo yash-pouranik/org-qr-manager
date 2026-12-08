@@ -13,6 +13,7 @@ import {
   FileQuestion,
   UserCheck,
   Trophy,
+  FileSpreadsheet,
 } from 'lucide-react'
 import { type NavGroup } from '../types'
 
@@ -34,6 +35,29 @@ export const hubNavGroups: NavGroup[] = [
         title: 'Assessment Portal',
         url: '/assessments',
         icon: ClipboardCheck,
+      },
+      {
+        title: 'Form Builder',
+        url: '/forms',
+        icon: FileSpreadsheet,
+      },
+    ],
+  },
+]
+
+export const formNavGroups: NavGroup[] = [
+  {
+    title: 'Form Builder',
+    items: [
+      {
+        title: 'All Forms',
+        url: '/forms',
+        icon: FileSpreadsheet,
+      },
+      {
+        title: 'Create Form',
+        url: '/forms/create',
+        icon: PlusCircle,
       },
     ],
   },

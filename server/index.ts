@@ -25,6 +25,7 @@ import cors from 'cors';
 import { UrBackendClient } from '@urbackend/sdk';
 import { handleRedirectRequest } from './redirect-engine.js';
 import { registerAssessmentRoutes } from './assessment-routes.js';
+import { registerFormRoutes } from './form-routes.js';
 import { createAuthMiddleware, requireRole } from './auth-middleware.js';
 
 const app = express();
@@ -1823,6 +1824,13 @@ app.post('/api/admin/analytics/simulate-scan', (req, res) => {
 
 // Register Assessment System APIs (Admin + Public Runner)
 registerAssessmentRoutes({
+  app,
+  serverUrClient,
+  hasSecretKey: () => Boolean(URBACKEND_SECRET_KEY && URBACKEND_SECRET_KEY.startsWith('sk_live_')),
+});
+
+// Register Custom Form Builder APIs (Admin + Public Form Runner)
+registerFormRoutes({
   app,
   serverUrClient,
   hasSecretKey: () => Boolean(URBACKEND_SECRET_KEY && URBACKEND_SECRET_KEY.startsWith('sk_live_')),

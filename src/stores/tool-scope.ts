@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 
-export type ActiveTool = 'hub' | 'qr' | 'assessment'
+export type ActiveTool = 'hub' | 'qr' | 'assessment' | 'form'
 
 interface ToolScopeState {
   activeTool: ActiveTool
