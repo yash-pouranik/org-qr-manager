@@ -584,15 +584,18 @@ export function registerFormRoutes({
 
       const rows = subs.map((s: any, idx: number) => {
         const ansMap = new Map<string, any>(
-          (s.answers || []).map((a: any) => [String(a.field_id), a.value])
+          (s.answers || []).map((a: any) => [String(a.field_id), a])
         )
         return [
           idx + 1,
           s.submitted_at || '',
           s.language || 'en',
           ...fields.map((f) => {
-            const val = ansMap.get(f.id)
-            return Array.isArray(val) ? val.join('; ') : (val ?? '')
+            const ans = ansMap.get(f.id)
+            if (Array.isArray(ans?.values) && ans.values.length > 0) {
+              return ans.values.join('; ')
+            }
+            return Array.isArray(ans?.value) ? ans.value.join('; ') : (ans?.value ?? '')
           }),
         ]
           .map(escapeCsv)
@@ -769,7 +772,8 @@ export function registerFormRoutes({
         field_id: string
         label: string
         type: FormFieldType
-        value: string | string[]
+        value: string
+        values?: string[]
       }> = []
 
       let respondentLabel = 'Anonymous'
@@ -829,9 +833,10 @@ export function registerFormRoutes({
           }
         }
 
-        const stringValue = Array.isArray(val)
-          ? val.map(String).join(', ')
-          : String(val ?? '').trim()
+        const arrayValues = Array.isArray(val)
+          ? val.map((v) => String(v).trim()).filter(Boolean)
+          : undefined
+        const stringValue = arrayValues ? arrayValues.join(', ') : String(val ?? '').trim()
 
         if (stringValue.length > 0) {
           structuredAnswers.push({
@@ -839,6 +844,7 @@ export function registerFormRoutes({
             label: field.label,
             type: field.type,
             value: stringValue,
+            ...(arrayValues ? { values: arrayValues } : {}),
           })
         }
       }
