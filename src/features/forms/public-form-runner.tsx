@@ -15,6 +15,14 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
+import {
   Select,
   SelectContent,
   SelectItem,
@@ -57,6 +65,11 @@ const COPY = {
     points: 'pts',
     otherPlaceholder: 'Please specify...',
     otherRequiredErr: (label: string) => `Please specify your "Other" answer for: ${label}`,
+    reviewTitle: 'Review Your Response',
+    reviewDesc: 'Please verify your filled details before final submission.',
+    editAnswers: 'Edit Answers',
+    confirmSubmit: 'Confirm & Submit',
+    notAnswered: 'Not answered',
     requiredErr: (label: string) => `Please fill in required field: ${label}`,
   },
   hi: {
@@ -79,6 +92,11 @@ const COPY = {
     points: 'अंक',
     otherPlaceholder: 'कृपया विवरण लिखें...',
     otherRequiredErr: (label: string) => `कृपया "${label}" के लिए "अन्य" का विवरण लिखें`,
+    reviewTitle: 'अपने उत्तर की समीक्षा करें',
+    reviewDesc: 'अंतिम सबमिशन से पहले अपने भरे हुए उत्तर जांच लें।',
+    editAnswers: 'सुधार करें',
+    confirmSubmit: 'पुष्टि करें और जमा करें',
+    notAnswered: 'उत्तर नहीं दिया',
     requiredErr: (label: string) => `कृपया आवश्यक फ़ील्ड भरें: ${label}`,
   },
 } as const
@@ -101,6 +119,9 @@ export function PublicFormRunner() {
 
   const [answers, setAnswers] = useState<Record<string, string | string[]>>({})
   const [otherTexts, setOtherTexts] = useState<Record<string, string>>({})
+  const [pendingSubmission, setPendingSubmission] = useState<Record<string, string | string[]> | null>(
+    null
+  )
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [submittedMsg, setSubmittedMsg] = useState<string | null>(null)
   const [submittedScore, setSubmittedScore] = useState<{
@@ -191,12 +212,18 @@ export function PublicFormRunner() {
       }
     }
 
+    setPendingSubmission(finalAnswers)
+  }
+
+  const handleConfirmSubmit = async () => {
+    if (!form || !pendingSubmission) return
     try {
       setIsSubmitting(true)
       const res = await formService.submitPublicForm(slug, {
-        answers: finalAnswers,
+        answers: pendingSubmission,
         language: lang,
       })
+      setPendingSubmission(null)
       setSubmittedMsg(res.message)
       if (res.total_score !== undefined) {
         setSubmittedScore({
@@ -209,6 +236,33 @@ export function PublicFormRunner() {
     } finally {
       setIsSubmitting(false)
     }
+  }
+
+  const formatReviewValue = (field: PublicFormPayload['fields'][number], rawVal: string | string[] | undefined): string => {
+    if (rawVal === undefined || rawVal === null) return ''
+    const mapSingle = (val: string) => {
+      if (!val.trim()) return ''
+      const colonIdx = val.indexOf(':')
+      if (colonIdx > 0) {
+        const prefix = val.slice(0, colonIdx).trim()
+        const rest = val.slice(colonIdx + 1).trim()
+        const matched = (field.options || []).find((o) => o.text === prefix)
+        if (matched && lang === 'hi' && matched.text_hi?.trim()) {
+          return `${matched.text_hi}: ${rest}`
+        }
+        return val
+      }
+      const matched = (field.options || []).find((o) => o.text === val)
+      if (matched && lang === 'hi' && matched.text_hi?.trim()) {
+        return matched.text_hi
+      }
+      return val
+    }
+
+    if (Array.isArray(rawVal)) {
+      return rawVal.map(mapSingle).filter(Boolean).join(', ')
+    }
+    return mapSingle(String(rawVal))
   }
 
   const bgClass =
@@ -559,6 +613,70 @@ export function PublicFormRunner() {
           </Card>
         )}
       </div>
+
+      {/* Submission Review & Confirmation Modal */}
+      <Dialog
+        open={Boolean(pendingSubmission)}
+        onOpenChange={(open) => {
+          if (!open && !isSubmitting) setPendingSubmission(null)
+        }}
+      >
+        <DialogContent className='w-[95vw] sm:max-w-lg max-h-[85vh] flex flex-col bg-white text-stone-900 border-emerald-200'>
+          <DialogHeader>
+            <DialogTitle className='flex items-center gap-2 text-lg text-emerald-950'>
+              <CheckCircle2 className='size-5 text-emerald-700 shrink-0' />
+              <span>{t.reviewTitle}</span>
+            </DialogTitle>
+            <DialogDescription className='text-xs text-stone-600'>
+              {t.reviewDesc}
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className='flex-1 overflow-y-auto space-y-2.5 pr-1 py-1'>
+            {form.fields.map((field, idx) => {
+              const label =
+                lang === 'hi' && field.label_hi?.trim() ? field.label_hi : field.label
+              const displayVal = formatReviewValue(field, pendingSubmission?.[field.id])
+              return (
+                <div
+                  key={field.id}
+                  className='rounded-xl border border-stone-200 bg-stone-50/80 p-3 space-y-1'
+                >
+                  <div className='text-xs font-semibold text-stone-500'>
+                    {idx + 1}. {label}
+                  </div>
+                  <div className='text-sm font-medium text-stone-900 break-words whitespace-pre-wrap'>
+                    {displayVal || (
+                      <span className='text-stone-400 italic font-normal'>{t.notAnswered}</span>
+                    )}
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+
+          <DialogFooter className='flex-col-reverse sm:flex-row gap-2 pt-2 border-t border-stone-200'>
+            <Button
+              type='button'
+              variant='outline'
+              onClick={() => setPendingSubmission(null)}
+              disabled={isSubmitting}
+              className='w-full sm:w-auto border-stone-300 text-stone-700 hover:bg-stone-100'
+            >
+              {t.editAnswers}
+            </Button>
+            <Button
+              type='button'
+              onClick={handleConfirmSubmit}
+              disabled={isSubmitting}
+              className='w-full sm:w-auto gap-2 bg-emerald-700 hover:bg-emerald-800 text-white font-semibold'
+            >
+              <Send className='size-4' />
+              {isSubmitting ? t.submitting : t.confirmSubmit}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   )
 }
