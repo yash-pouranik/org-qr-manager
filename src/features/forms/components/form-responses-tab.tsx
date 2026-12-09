@@ -51,12 +51,17 @@ export function FormResponsesTab({ form, submissions }: FormResponsesTabProps) {
     const opts = field.options || []
     const pts = selectedVals.reduce((sum, sel) => {
       const norm = sel.trim().toLowerCase()
-      const matched = opts.find(
-        (o) =>
-          o.text.trim().toLowerCase() === norm ||
-          (o.text_hi && o.text_hi.trim().toLowerCase() === norm) ||
+      const matched = opts.find((o) => {
+        const en = o.text.trim().toLowerCase()
+        const hi = (o.text_hi || '').trim().toLowerCase()
+        return (
+          en === norm ||
+          (hi && hi === norm) ||
+          norm.startsWith(`${en}:`) ||
+          (hi && norm.startsWith(`${hi}:`)) ||
           o.id === sel
-      )
+        )
+      })
       return sum + (matched ? Number(matched.points || 0) : 0)
     }, 0)
     return Math.round(pts * 100) / 100

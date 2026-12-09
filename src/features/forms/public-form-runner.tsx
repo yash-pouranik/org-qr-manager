@@ -25,6 +25,17 @@ import { PublicFormPayload, formService } from '@/services/form-service'
 
 type Lang = 'en' | 'hi'
 
+function isOtherOption(opt: { text: string; text_hi?: string }): boolean {
+  const en = opt.text.trim().toLowerCase()
+  const hi = (opt.text_hi || '').trim()
+  return (
+    en === 'other' ||
+    en === 'others' ||
+    en.startsWith('other (') ||
+    hi === 'अन्य'
+  )
+}
+
 const COPY = {
   en: {
     badge: 'Organization Form Portal',
@@ -44,6 +55,8 @@ const COPY = {
     submitting: 'Submitting...',
     yourScore: 'Your Score',
     points: 'pts',
+    otherPlaceholder: 'Please specify...',
+    otherRequiredErr: (label: string) => `Please specify your "Other" answer for: ${label}`,
     requiredErr: (label: string) => `Please fill in required field: ${label}`,
   },
   hi: {
@@ -64,6 +77,8 @@ const COPY = {
     submitting: 'जमा किया जा रहा है...',
     yourScore: 'आपका स्कोर',
     points: 'अंक',
+    otherPlaceholder: 'कृपया विवरण लिखें...',
+    otherRequiredErr: (label: string) => `कृपया "${label}" के लिए "अन्य" का विवरण लिखें`,
     requiredErr: (label: string) => `कृपया आवश्यक फ़ील्ड भरें: ${label}`,
   },
 } as const
@@ -85,6 +100,7 @@ export function PublicFormRunner() {
   const [loadError, setLoadError] = useState<string | null>(null)
 
   const [answers, setAnswers] = useState<Record<string, string | string[]>>({})
+  const [otherTexts, setOtherTexts] = useState<Record<string, string>>({})
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [submittedMsg, setSubmittedMsg] = useState<string | null>(null)
   const [submittedScore, setSubmittedScore] = useState<{
@@ -130,22 +146,57 @@ export function PublicFormRunner() {
     e.preventDefault()
     if (!form) return
 
+    const finalAnswers: Record<string, string | string[]> = { ...answers }
+
     for (const f of form.fields) {
       const val = answers[f.id]
       const empty =
         val === undefined ||
         val === null ||
         (Array.isArray(val) ? val.length === 0 : String(val).trim() === '')
+      const lbl = lang === 'hi' && f.label_hi?.trim() ? f.label_hi : f.label
       if (f.required && empty) {
-        const lbl = lang === 'hi' && f.label_hi?.trim() ? f.label_hi : f.label
         toast.error(t.requiredErr(lbl))
         return
+      }
+
+      if (f.type === 'radio' || f.type === 'dropdown') {
+        const selectedOpt = (f.options || []).find((o) => o.text === val)
+        if (selectedOpt && isOtherOption(selectedOpt)) {
+          const specified = (otherTexts[f.id] || '').trim()
+          if (f.required && !specified) {
+            toast.error(t.otherRequiredErr(lbl))
+            return
+          }
+          if (specified) {
+            finalAnswers[f.id] = `${selectedOpt.text}: ${specified}`
+          }
+        }
+      } else if (f.type === 'checkbox' && Array.isArray(val)) {
+        const otherOpt = (f.options || []).find(
+          (o) => isOtherOption(o) && val.includes(o.text)
+        )
+        if (otherOpt) {
+          const specified = (otherTexts[f.id] || '').trim()
+          if (f.required && !specified) {
+            toast.error(t.otherRequiredErr(lbl))
+            return
+          }
+          if (specified) {
+            finalAnswers[f.id] = val.map((v) =>
+              v === otherOpt.text ? `${otherOpt.text}: ${specified}` : v
+            )
+          }
+        }
       }
     }
 
     try {
       setIsSubmitting(true)
-      const res = await formService.submitPublicForm(slug, { answers, language: lang })
+      const res = await formService.submitPublicForm(slug, {
+        answers: finalAnswers,
+        language: lang,
+      })
       setSubmittedMsg(res.message)
       if (res.total_score !== undefined) {
         setSubmittedScore({
@@ -349,25 +400,43 @@ export function PublicFormRunner() {
                       )}
 
                       {field.type === 'dropdown' && (
-                        <Select
-                          value={String(answers[field.id] || '')}
-                          onValueChange={(v) => setFieldVal(field.id, v)}
-                        >
-                          <SelectTrigger className='bg-white border-stone-300 text-stone-900'>
-                            <SelectValue placeholder={t.selectOption} />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {field.options.map((opt) => {
-                              const optLabel =
-                                lang === 'hi' && opt.text_hi?.trim() ? opt.text_hi : opt.text
-                              return (
-                                <SelectItem key={opt.id} value={opt.text}>
-                                  {optLabel}
-                                </SelectItem>
-                              )
-                            })}
-                          </SelectContent>
-                        </Select>
+                        <div className='space-y-2'>
+                          <Select
+                            value={String(answers[field.id] || '')}
+                            onValueChange={(v) => setFieldVal(field.id, v)}
+                          >
+                            <SelectTrigger className='bg-white border-stone-300 text-stone-900'>
+                              <SelectValue placeholder={t.selectOption} />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {field.options.map((opt) => {
+                                const optLabel =
+                                  lang === 'hi' && opt.text_hi?.trim() ? opt.text_hi : opt.text
+                                return (
+                                  <SelectItem key={opt.id} value={opt.text}>
+                                    {optLabel}
+                                  </SelectItem>
+                                )
+                              })}
+                            </SelectContent>
+                          </Select>
+                          {field.options.some(
+                            (o) => isOtherOption(o) && answers[field.id] === o.text
+                          ) && (
+                            <Input
+                              value={otherTexts[field.id] || ''}
+                              onChange={(e) =>
+                                setOtherTexts((prev) => ({
+                                  ...prev,
+                                  [field.id]: e.target.value,
+                                }))
+                              }
+                              placeholder={t.otherPlaceholder}
+                              className='bg-white border-stone-300 text-stone-900'
+                              required={field.required}
+                            />
+                          )}
+                        </div>
                       )}
 
                       {field.type === 'radio' && (
@@ -400,6 +469,22 @@ export function PublicFormRunner() {
                               </button>
                             )
                           })}
+                          {field.options.some(
+                            (o) => isOtherOption(o) && answers[field.id] === o.text
+                          ) && (
+                            <Input
+                              value={otherTexts[field.id] || ''}
+                              onChange={(e) =>
+                                setOtherTexts((prev) => ({
+                                  ...prev,
+                                  [field.id]: e.target.value,
+                                }))
+                              }
+                              placeholder={t.otherPlaceholder}
+                              className='bg-white border-stone-300 text-stone-900'
+                              required={field.required}
+                            />
+                          )}
                         </div>
                       )}
 
@@ -435,6 +520,25 @@ export function PublicFormRunner() {
                               </button>
                             )
                           })}
+                          {field.options.some(
+                            (o) =>
+                              isOtherOption(o) &&
+                              Array.isArray(answers[field.id]) &&
+                              (answers[field.id] as string[]).includes(o.text)
+                          ) && (
+                            <Input
+                              value={otherTexts[field.id] || ''}
+                              onChange={(e) =>
+                                setOtherTexts((prev) => ({
+                                  ...prev,
+                                  [field.id]: e.target.value,
+                                }))
+                              }
+                              placeholder={t.otherPlaceholder}
+                              className='bg-white border-stone-300 text-stone-900'
+                              required={field.required}
+                            />
+                          )}
                         </div>
                       )}
                     </div>

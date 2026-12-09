@@ -920,12 +920,17 @@ export function registerFormRoutes({
               : []
           const fieldPts = selectedTexts.reduce((sum, sel) => {
             const normSel = sel.trim().toLowerCase()
-            const matched = opts.find(
-              (o) =>
-                o.text.trim().toLowerCase() === normSel ||
-                (o.text_hi && o.text_hi.trim().toLowerCase() === normSel) ||
+            const matched = opts.find((o) => {
+              const en = o.text.trim().toLowerCase()
+              const hi = (o.text_hi || '').trim().toLowerCase()
+              return (
+                en === normSel ||
+                (hi && hi === normSel) ||
+                normSel.startsWith(`${en}:`) ||
+                (hi && normSel.startsWith(`${hi}:`)) ||
                 o.id === sel
-            )
+              )
+            })
             return sum + (matched ? Number(matched.points || 0) : 0)
           }, 0)
 

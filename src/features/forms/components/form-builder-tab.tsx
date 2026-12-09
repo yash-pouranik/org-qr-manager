@@ -647,26 +647,57 @@ export function FormBuilderTab({ form, onUpdated }: FormBuilderTabProps) {
                             )}
                           </div>
                         ))}
-                        <Button
-                          type='button'
-                          variant='ghost'
-                          size='sm'
-                          onClick={() =>
-                            updateField(idx, {
-                              options: [
-                                ...field.options,
-                                {
-                                  id: `fopt_${Date.now()}_${field.options.length}`,
-                                  text: `Option ${field.options.length + 1}`,
-                                  text_hi: '',
-                                },
-                              ],
-                            })
-                          }
-                          className='h-7 gap-1 text-[11px]'
-                        >
-                          <Plus className='size-3' /> Add Option
-                        </Button>
+                        <div className='flex flex-wrap items-center gap-2'>
+                          <Button
+                            type='button'
+                            variant='ghost'
+                            size='sm'
+                            onClick={() =>
+                              updateField(idx, {
+                                options: [
+                                  ...field.options,
+                                  {
+                                    id: `fopt_${Date.now()}_${field.options.length}`,
+                                    text: `Option ${field.options.length + 1}`,
+                                    text_hi: '',
+                                    points: 0,
+                                  },
+                                ],
+                              })
+                            }
+                            className='h-7 gap-1 text-[11px]'
+                          >
+                            <Plus className='size-3' /> Add Option
+                          </Button>
+                          {!field.options.some(
+                            (o) =>
+                              ['other', 'others'].includes(o.text.trim().toLowerCase()) ||
+                              o.text.trim().toLowerCase().startsWith('other (') ||
+                              (o.text_hi || '').trim() === 'अन्य'
+                          ) && (
+                            <Button
+                              type='button'
+                              variant='ghost'
+                              size='sm'
+                              onClick={() =>
+                                updateField(idx, {
+                                  options: [
+                                    ...field.options,
+                                    {
+                                      id: `fopt_other_${Date.now()}_${field.options.length}`,
+                                      text: 'Other',
+                                      text_hi: 'अन्य',
+                                      points: 0,
+                                    },
+                                  ],
+                                })
+                              }
+                              className='h-7 gap-1 text-[11px] text-muted-foreground hover:text-foreground'
+                            >
+                              <Plus className='size-3' /> Add &ldquo;Other&rdquo;
+                            </Button>
+                          )}
+                        </div>
                       </div>
                     )}
                   </CardContent>
