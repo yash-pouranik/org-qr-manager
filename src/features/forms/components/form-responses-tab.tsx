@@ -1,81 +1,90 @@
 import { useMemo, useState } from 'react'
-import { Download, Eye, Search as SearchIcon, Users, Languages, Calendar, Award } from 'lucide-react'
 import {
-  ResponsiveContainer,
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-} from 'recharts'
+  Award,
+  BarChart3,
+  Calendar,
+  ChevronDown,
+  Download,
+  FileSpreadsheet,
+  FileText,
+  Languages,
+  Printer,
+  Search as SearchIcon,
+  Table2,
+  UserCheck,
+  Users,
+} from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Badge } from '@/components/ui/badge'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
-import { FormItem, FormSubmissionItem, formService } from '@/services/form-service'
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { FormItem, FormSubmissionItem } from '@/services/form-service'
+import {
+  exportResponsesCsv,
+  exportResponsesExcel,
+  getAnswerText,
+  printResponsesReport,
+} from '../utils/response-utils'
+import { ResponsesSummaryView } from './responses-summary-view'
+import { ResponsesMatrixView } from './responses-matrix-view'
+import { ResponsesInspectorView } from './responses-inspector-view'
 
 interface FormResponsesTabProps {
   form: FormItem
   submissions: FormSubmissionItem[]
 }
 
-export function FormResponsesTab({ form, submissions }: FormResponsesTabProps) {
-  const [search, setSearch] = useState('')
-  const [selected, setSelected] = useState<FormSubmissionItem | null>(null)
-  const isQuiz = Boolean(form.settings?.is_quiz)
+type ViewMode = 'summary' | 'matrix' | 'individual'
+type SortMode = 'newest' | 'oldest' | 'score_desc' | 'score_asc'
 
-  const getAnswerPoints = (ans: FormSubmissionItem['answers'][number]): number | undefined => {
-    if (typeof ans.points_earned === 'number') return ans.points_earned
-    if (!isQuiz) return undefined
-    const field = (form.fields || []).find((f) => f.id === ans.field_id)
-    if (!field || (field.type !== 'radio' && field.type !== 'dropdown' && field.type !== 'checkbox')) {
-      return undefined
-    }
-    const selectedVals = Array.isArray(ans.values) && ans.values.length > 0
-      ? ans.values
-      : Array.isArray(ans.value)
-        ? ans.value
-        : String(ans.value || '')
-            .split(',')
-            .map((v) => v.trim())
-            .filter(Boolean)
-    const opts = field.options || []
-    const pts = selectedVals.reduce((sum, sel) => {
-      const norm = sel.trim().toLowerCase()
-      const matched = opts.find((o) => {
-        const en = o.text.trim().toLowerCase()
-        const hi = (o.text_hi || '').trim().toLowerCase()
-        return (
-          en === norm ||
-          (hi && hi === norm) ||
-          norm.startsWith(`${en}:`) ||
-          (hi && norm.startsWith(`${hi}:`)) ||
-          o.id === sel
-        )
-      })
-      return sum + (matched ? Number(matched.points || 0) : 0)
-    }, 0)
-    return Math.round(pts * 100) / 100
-  }
+export function FormResponsesTab({ form, submissions }: FormResponsesTabProps) {
+  const isQuiz = Boolean(form.settings?.is_quiz)
+  const [viewMode, setViewMode] = useState<ViewMode>('summary')
+  const [search, setSearch] = useState('')
+  const [langFilter, setLangFilter] = useState<'all' | 'en' | 'hi'>('all')
+  const [sortMode, setSortMode] = useState<SortMode>('newest')
+  const [inspectorIdx, setInspectorIdx] = useState(0)
 
   const filtered = useMemo(() => {
     const q = search.toLowerCase().trim()
-    if (!q) return submissions
-    return submissions.filter(
-      (s) =>
+    const list = submissions.filter((s) => {
+      if (langFilter !== 'all' && s.language !== langFilter) return false
+      if (!q) return true
+      return (
         (s.respondent_label || '').toLowerCase().includes(q) ||
-        (s.answers || []).some((a) => String(a.value || '').toLowerCase().includes(q))
-    )
-  }, [submissions, search])
+        (s.answers || []).some((a) => getAnswerText(a).toLowerCase().includes(q))
+      )
+    })
+
+    const sorted = [...list]
+    sorted.sort((a, b) => {
+      if (sortMode === 'oldest') {
+        return new Date(a.submitted_at || 0).getTime() - new Date(b.submitted_at || 0).getTime()
+      }
+      if (sortMode === 'score_desc') {
+        return Number(b.total_score ?? 0) - Number(a.total_score ?? 0)
+      }
+      if (sortMode === 'score_asc') {
+        return Number(a.total_score ?? 0) - Number(b.total_score ?? 0)
+      }
+      return new Date(b.submitted_at || 0).getTime() - new Date(a.submitted_at || 0).getTime()
+    })
+    return sorted
+  }, [submissions, search, langFilter, sortMode])
 
   const analytics = useMemo(() => {
     const total = submissions.length
@@ -84,16 +93,6 @@ export function FormResponsesTab({ form, submissions }: FormResponsesTabProps) {
     const todayCount = submissions.filter(
       (s) => String(s.submitted_at || '').slice(0, 10) === todayStr
     ).length
-
-    const byDate = new Map<string, number>()
-    for (const s of submissions) {
-      const d = String(s.submitted_at || '').slice(0, 10)
-      if (d) byDate.set(d, (byDate.get(d) || 0) + 1)
-    }
-    const chartData = Array.from(byDate.entries())
-      .sort(([a], [b]) => a.localeCompare(b))
-      .slice(-14)
-      .map(([date, count]) => ({ date: date.slice(5), count }))
 
     const scoredSubs = submissions.filter((s) => typeof s.total_score === 'number')
     const avgScore =
@@ -105,11 +104,36 @@ export function FormResponsesTab({ form, submissions }: FormResponsesTabProps) {
           ) / 100
         : 0
 
-    return { total, hindiCount, englishCount: total - hindiCount, todayCount, chartData, avgScore }
+    return { total, hindiCount, englishCount: total - hindiCount, todayCount, avgScore }
   }, [submissions])
 
+  const handleInspect = (idx: number) => {
+    setInspectorIdx(idx)
+    setViewMode('individual')
+  }
+
+  const handleExport = (type: 'xlsx' | 'csv' | 'pdf') => {
+    if (filtered.length === 0) {
+      toast.error('No responses available to export.')
+      return
+    }
+    try {
+      if (type === 'xlsx') {
+        exportResponsesExcel(form, filtered)
+        toast.success(`Exported ${filtered.length} responses to Excel (.xlsx)!`)
+      } else if (type === 'csv') {
+        exportResponsesCsv(form, filtered)
+        toast.success(`Exported ${filtered.length} responses to CSV!`)
+      } else {
+        printResponsesReport(form, filtered)
+      }
+    } catch (err: any) {
+      toast.error(err?.message || 'Export failed')
+    }
+  }
+
   return (
-    <div className='space-y-6'>
+    <div className='space-y-5'>
       {/* Summary KPIs */}
       <div className={`grid gap-4 ${isQuiz ? 'sm:grid-cols-4' : 'sm:grid-cols-3'}`}>
         <Card className='border-border/60'>
@@ -150,168 +174,106 @@ export function FormResponsesTab({ form, submissions }: FormResponsesTabProps) {
         )}
       </div>
 
-      {/* Daily Trend Chart */}
-      {analytics.chartData.length > 0 && (
-        <Card className='border-border/60'>
-          <CardHeader className='pb-2'>
-            <CardTitle className='text-sm font-semibold'>Daily Submissions</CardTitle>
-          </CardHeader>
-          <CardContent className='h-56'>
-            <ResponsiveContainer width='100%' height='100%'>
-              <BarChart data={analytics.chartData}>
-                <CartesianGrid strokeDasharray='3 3' strokeOpacity={0.2} />
-                <XAxis dataKey='date' fontSize={11} />
-                <YAxis allowDecimals={false} fontSize={11} />
-                <Tooltip />
-                <Bar dataKey='count' fill='#166534' radius={[4, 4, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          </CardContent>
-        </Card>
-      )}
-
-      {/* Table */}
-      <Card className='border-border/60'>
-        <CardHeader className='flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between'>
-          <div>
-            <CardTitle className='text-sm font-semibold'>
-              Form Responses ({filtered.length})
-            </CardTitle>
-            <CardDescription className='text-xs'>
-              Click View to inspect full submission details or export everything to CSV.
-            </CardDescription>
+      {/* Filters + Export Toolbar */}
+      <div className='flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-card p-3'>
+        <div className='flex flex-wrap items-center gap-2'>
+          <div className='relative w-52'>
+            <SearchIcon className='absolute left-2.5 top-2.5 size-3.5 text-muted-foreground' />
+            <Input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder='Search responses...'
+              className='h-8 pl-8 text-xs'
+            />
           </div>
-          <div className='flex flex-wrap items-center gap-2'>
-            <div className='relative w-56'>
-              <SearchIcon className='absolute left-2.5 top-2.5 size-3.5 text-muted-foreground' />
-              <Input
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder='Search responses...'
-                className='h-8 pl-8 text-xs'
-              />
-            </div>
-            <Button
-              type='button'
-              size='sm'
-              variant='outline'
-              onClick={() =>
-                formService
-                  .downloadExportCsv(form.id, form.slug)
-                  .catch((err: any) => toast.error(err?.message || 'Export failed'))
-              }
-              className='h-8 gap-1.5 text-xs'
-            >
-              <Download className='size-3.5' /> Export CSV
+
+          <Select
+            value={langFilter}
+            onValueChange={(v) => setLangFilter(v as 'all' | 'en' | 'hi')}
+          >
+            <SelectTrigger className='h-8 w-28 text-xs'>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value='all'>All Langs</SelectItem>
+              <SelectItem value='en'>English</SelectItem>
+              <SelectItem value='hi'>हिंदी</SelectItem>
+            </SelectContent>
+          </Select>
+
+          <Select value={sortMode} onValueChange={(v) => setSortMode(v as SortMode)}>
+            <SelectTrigger className='h-8 w-36 text-xs'>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value='newest'>Newest First</SelectItem>
+              <SelectItem value='oldest'>Oldest First</SelectItem>
+              {isQuiz && <SelectItem value='score_desc'>Highest Score</SelectItem>}
+              {isQuiz && <SelectItem value='score_asc'>Lowest Score</SelectItem>}
+            </SelectContent>
+          </Select>
+        </div>
+
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button type='button' size='sm' variant='outline' className='h-8 gap-1.5 text-xs'>
+              <Download className='size-3.5' />
+              Export ({filtered.length})
+              <ChevronDown className='size-3.5 opacity-60' />
             </Button>
-          </div>
-        </CardHeader>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align='end' className='w-52 text-xs'>
+            <DropdownMenuItem onClick={() => handleExport('xlsx')} className='gap-2 cursor-pointer'>
+              <FileSpreadsheet className='size-3.5 text-emerald-600' />
+              <span>Excel Workbook (.xlsx)</span>
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => handleExport('csv')} className='gap-2 cursor-pointer'>
+              <FileText className='size-3.5 text-blue-600' />
+              <span>Filtered CSV (.csv)</span>
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => handleExport('pdf')} className='gap-2 cursor-pointer'>
+              <Printer className='size-3.5 text-amber-600' />
+              <span>Print / Save as PDF</span>
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
 
-        <CardContent>
-          {filtered.length === 0 ? (
-            <p className='text-xs text-muted-foreground py-8 text-center'>
-              No submissions recorded yet.
-            </p>
-          ) : (
-            <div className='overflow-x-auto'>
-              <table className='w-full text-xs text-left'>
-                <thead className='border-b text-muted-foreground'>
-                  <tr>
-                    <th className='py-2 pr-3'>#</th>
-                    <th className='py-2 pr-3'>Respondent</th>
-                    {isQuiz && <th className='py-2 pr-3'>Score</th>}
-                    <th className='py-2 pr-3'>Language</th>
-                    <th className='py-2 pr-3'>Submitted At</th>
-                    <th className='py-2 text-right'>Action</th>
-                  </tr>
-                </thead>
-                <tbody className='divide-y divide-border/60'>
-                  {filtered.map((sub, idx) => (
-                    <tr key={sub.id} className='hover:bg-muted/30'>
-                      <td className='py-2.5 pr-3 font-mono'>{idx + 1}</td>
-                      <td className='py-2.5 pr-3 font-medium'>{sub.respondent_label}</td>
-                      {isQuiz && (
-                        <td className='py-2.5 pr-3'>
-                          <Badge variant='secondary' className='text-[10px] font-mono'>
-                            {sub.total_score ?? 0}
-                            {sub.max_score ? ` / ${sub.max_score}` : ''} pts
-                          </Badge>
-                        </td>
-                      )}
-                      <td className='py-2.5 pr-3'>
-                        <Badge variant='outline' className='text-[10px]'>
-                          {sub.language === 'hi' ? 'हिंदी' : 'EN'}
-                        </Badge>
-                      </td>
-                      <td className='py-2.5 pr-3 text-muted-foreground'>
-                        {new Date(sub.submitted_at).toLocaleString()}
-                      </td>
-                      <td className='py-2.5 text-right'>
-                        <Button
-                          type='button'
-                          size='sm'
-                          variant='outline'
-                          onClick={() => setSelected(sub)}
-                          className='h-7 gap-1 px-2.5 text-[11px]'
-                        >
-                          <Eye className='size-3.5' /> View
-                        </Button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </CardContent>
-      </Card>
+      {/* 3 Response View Modes */}
+      <Tabs value={viewMode} onValueChange={(v) => setViewMode(v as ViewMode)}>
+        <TabsList>
+          <TabsTrigger value='summary' className='gap-1.5 text-xs'>
+            <BarChart3 className='size-3.5' /> Summary &amp; Charts
+          </TabsTrigger>
+          <TabsTrigger value='matrix' className='gap-1.5 text-xs'>
+            <Table2 className='size-3.5' /> Matrix Table ({filtered.length})
+          </TabsTrigger>
+          <TabsTrigger value='individual' className='gap-1.5 text-xs'>
+            <UserCheck className='size-3.5' /> Individual (1-by-1)
+          </TabsTrigger>
+        </TabsList>
 
-      {/* Response Detail Modal */}
-      <Dialog open={Boolean(selected)} onOpenChange={(o) => !o && setSelected(null)}>
-        <DialogContent className='sm:max-w-xl max-h-[85vh] overflow-y-auto'>
-          {selected && (
-            <>
-              <DialogHeader>
-                <DialogTitle className='flex items-center gap-2'>
-                  <span>{selected.respondent_label} — Response</span>
-                  {isQuiz && selected.total_score !== undefined && (
-                    <Badge variant='secondary' className='text-xs font-mono'>
-                      {selected.total_score}
-                      {selected.max_score ? ` / ${selected.max_score}` : ''} pts
-                    </Badge>
-                  )}
-                </DialogTitle>
-                <DialogDescription className='text-xs'>
-                  Submitted {new Date(selected.submitted_at).toLocaleString()} • Language:{' '}
-                  {selected.language === 'hi' ? 'हिंदी' : 'English'}
-                </DialogDescription>
-              </DialogHeader>
-              <div className='space-y-3 pt-2 text-xs'>
-                {(selected.answers || []).map((ans, idx) => {
-                  const pts = getAnswerPoints(ans)
-                  return (
-                    <div key={ans.field_id || idx} className='rounded-lg border p-3 space-y-1'>
-                      <div className='flex items-center justify-between gap-2'>
-                        <div className='font-semibold text-muted-foreground'>{ans.label}</div>
-                        {isQuiz && pts !== undefined && (
-                          <Badge variant='outline' className='text-[10px] font-mono'>
-                            {pts > 0 ? `+${pts}` : pts} pts
-                          </Badge>
-                        )}
-                      </div>
-                      <div className='text-sm text-foreground whitespace-pre-wrap'>
-                        {Array.isArray(ans.value)
-                          ? ans.value.join(', ') || '—'
-                          : ans.value || '—'}
-                      </div>
-                    </div>
-                  )
-                })}
-              </div>
-            </>
-          )}
-        </DialogContent>
-      </Dialog>
+        <TabsContent value='summary' className='pt-3'>
+          <ResponsesSummaryView form={form} submissions={filtered} />
+        </TabsContent>
+
+        <TabsContent value='matrix' className='pt-3'>
+          <ResponsesMatrixView
+            form={form}
+            submissions={filtered}
+            onInspect={handleInspect}
+          />
+        </TabsContent>
+
+        <TabsContent value='individual' className='pt-3'>
+          <ResponsesInspectorView
+            form={form}
+            submissions={filtered}
+            activeIndex={inspectorIdx}
+            onIndexChange={setInspectorIdx}
+          />
+        </TabsContent>
+      </Tabs>
     </div>
   )
 }
