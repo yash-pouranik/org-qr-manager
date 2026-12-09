@@ -42,6 +42,8 @@ const COPY = {
     selectOption: 'Select an option...',
     submit: 'Submit Response',
     submitting: 'Submitting...',
+    yourScore: 'Your Score',
+    points: 'pts',
     requiredErr: (label: string) => `Please fill in required field: ${label}`,
   },
   hi: {
@@ -60,6 +62,8 @@ const COPY = {
     selectOption: 'एक विकल्प चुनें...',
     submit: 'फॉर्म जमा करें',
     submitting: 'जमा किया जा रहा है...',
+    yourScore: 'आपका स्कोर',
+    points: 'अंक',
     requiredErr: (label: string) => `कृपया आवश्यक फ़ील्ड भरें: ${label}`,
   },
 } as const
@@ -83,6 +87,10 @@ export function PublicFormRunner() {
   const [answers, setAnswers] = useState<Record<string, string | string[]>>({})
   const [isSubmitting, setIsSubmitting] = useState(false)
   const [submittedMsg, setSubmittedMsg] = useState<string | null>(null)
+  const [submittedScore, setSubmittedScore] = useState<{
+    total_score: number
+    max_score: number
+  } | null>(null)
 
   useEffect(() => {
     let active = true
@@ -139,6 +147,12 @@ export function PublicFormRunner() {
       setIsSubmitting(true)
       const res = await formService.submitPublicForm(slug, { answers, language: lang })
       setSubmittedMsg(res.message)
+      if (res.total_score !== undefined) {
+        setSubmittedScore({
+          total_score: res.total_score,
+          max_score: res.max_score ?? 0,
+        })
+      }
     } catch (err: any) {
       toast.error(err?.message || 'Submission failed')
     } finally {
@@ -217,6 +231,18 @@ export function PublicFormRunner() {
             <CardDescription className='text-sm text-stone-600 leading-relaxed pt-1'>
               {tyText}
             </CardDescription>
+            {submittedScore && (
+              <div className='mx-auto mt-3 inline-flex flex-col items-center rounded-xl border border-emerald-200 bg-emerald-50/80 px-6 py-3'>
+                <span className='text-[11px] font-semibold uppercase tracking-wider text-emerald-700'>
+                  {t.yourScore}
+                </span>
+                <span className='text-2xl font-bold text-emerald-950 mt-0.5'>
+                  {submittedScore.total_score}
+                  {submittedScore.max_score > 0 ? ` / ${submittedScore.max_score}` : ''}{' '}
+                  <span className='text-sm font-medium text-emerald-700'>{t.points}</span>
+                </span>
+              </div>
+            )}
           </CardHeader>
         </Card>
       </div>

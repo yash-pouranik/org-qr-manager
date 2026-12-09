@@ -31,6 +31,10 @@ export function FormShareTab({ form, onUpdated }: FormShareTabProps) {
   const [onePerContact, setOnePerContact] = useState(
     Boolean(form.settings?.one_response_per_contact)
   )
+  const [isQuiz, setIsQuiz] = useState(Boolean(form.settings?.is_quiz))
+  const [showScoreToRespondent, setShowScoreToRespondent] = useState(
+    Boolean(form.settings?.show_score_to_respondent)
+  )
   const [thankYouEn, setThankYouEn] = useState(
     form.settings?.thank_you_message || 'Thank you! Your response has been recorded.'
   )
@@ -104,6 +108,8 @@ export function FormShareTab({ form, onUpdated }: FormShareTabProps) {
         settings: {
           ...form.settings,
           one_response_per_contact: onePerContact,
+          is_quiz: isQuiz,
+          show_score_to_respondent: isQuiz ? showScoreToRespondent : false,
           thank_you_message: thankYouEn.trim(),
           thank_you_message_hi: thankYouHi.trim(),
         },
@@ -234,6 +240,33 @@ export function FormShareTab({ form, onUpdated }: FormShareTabProps) {
               </div>
             </div>
             <Switch checked={onePerContact} onCheckedChange={setOnePerContact} />
+          </div>
+
+          <div className='space-y-3 rounded-lg border p-3'>
+            <div className='flex items-center justify-between'>
+              <div>
+                <div className='font-medium'>Quiz / Point-Based Scoring</div>
+                <div className='text-[11px] text-muted-foreground'>
+                  Assign points directly to choice options in the Builder. Selected option points add up automatically.
+                </div>
+              </div>
+              <Switch checked={isQuiz} onCheckedChange={setIsQuiz} />
+            </div>
+
+            {isQuiz && (
+              <div className='flex items-center justify-between border-t pt-2.5'>
+                <div>
+                  <div className='font-medium'>Show Score After Submission</div>
+                  <div className='text-[11px] text-muted-foreground'>
+                    Display total points earned to the respondent on the Thank You screen.
+                  </div>
+                </div>
+                <Switch
+                  checked={showScoreToRespondent}
+                  onCheckedChange={setShowScoreToRespondent}
+                />
+              </div>
+            )}
           </div>
 
           <div className='grid gap-3 sm:grid-cols-2'>

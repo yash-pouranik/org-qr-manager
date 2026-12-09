@@ -49,6 +49,8 @@ export function CreateFormPage() {
   const [description, setDescription] = useState('')
   const [departmentId, setDepartmentId] = useState(assignedDepartmentId || '')
   const [oneResponsePerContact, setOneResponsePerContact] = useState(false)
+  const [isQuiz, setIsQuiz] = useState(false)
+  const [showScoreToRespondent, setShowScoreToRespondent] = useState(true)
   const [thankYouMessage, setThankYouMessage] = useState(
     'Thank you! Your response has been recorded.'
   )
@@ -132,6 +134,8 @@ export function CreateFormPage() {
         settings: {
           one_response_per_contact: oneResponsePerContact,
           thank_you_message: thankYouMessage.trim(),
+          is_quiz: isQuiz,
+          show_score_to_respondent: isQuiz ? showScoreToRespondent : false,
         },
       })
       toast.success('Form created! Now add fields or generate them with AI.')
@@ -263,6 +267,33 @@ export function CreateFormPage() {
                   checked={oneResponsePerContact}
                   onCheckedChange={setOneResponsePerContact}
                 />
+              </div>
+
+              <div className='space-y-3 rounded-lg border p-3'>
+                <div className='flex items-center justify-between'>
+                  <div>
+                    <div className='font-medium'>Quiz / Point-Based Scoring</div>
+                    <div className='text-[11px] text-muted-foreground'>
+                      Assign points directly to choice options (no right/wrong answer key). Selected option points add up automatically.
+                    </div>
+                  </div>
+                  <Switch checked={isQuiz} onCheckedChange={setIsQuiz} />
+                </div>
+
+                {isQuiz && (
+                  <div className='flex items-center justify-between border-t pt-2.5'>
+                    <div>
+                      <div className='font-medium'>Show Score After Submission</div>
+                      <div className='text-[11px] text-muted-foreground'>
+                        Display total points earned to the respondent on the Thank You screen.
+                      </div>
+                    </div>
+                    <Switch
+                      checked={showScoreToRespondent}
+                      onCheckedChange={setShowScoreToRespondent}
+                    />
+                  </div>
+                )}
               </div>
 
               <div className='space-y-1.5'>

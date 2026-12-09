@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { Download, Eye, Search as SearchIcon, Users, Languages, Calendar } from 'lucide-react'
+import { Download, Eye, Search as SearchIcon, Users, Languages, Calendar, Award } from 'lucide-react'
 import {
   ResponsiveContainer,
   BarChart,
@@ -31,6 +31,36 @@ interface FormResponsesTabProps {
 export function FormResponsesTab({ form, submissions }: FormResponsesTabProps) {
   const [search, setSearch] = useState('')
   const [selected, setSelected] = useState<FormSubmissionItem | null>(null)
+  const isQuiz = Boolean(form.settings?.is_quiz)
+
+  const getAnswerPoints = (ans: FormSubmissionItem['answers'][number]): number | undefined => {
+    if (typeof ans.points_earned === 'number') return ans.points_earned
+    if (!isQuiz) return undefined
+    const field = (form.fields || []).find((f) => f.id === ans.field_id)
+    if (!field || (field.type !== 'radio' && field.type !== 'dropdown' && field.type !== 'checkbox')) {
+      return undefined
+    }
+    const selectedVals = Array.isArray(ans.values) && ans.values.length > 0
+      ? ans.values
+      : Array.isArray(ans.value)
+        ? ans.value
+        : String(ans.value || '')
+            .split(',')
+            .map((v) => v.trim())
+            .filter(Boolean)
+    const opts = field.options || []
+    const pts = selectedVals.reduce((sum, sel) => {
+      const norm = sel.trim().toLowerCase()
+      const matched = opts.find(
+        (o) =>
+          o.text.trim().toLowerCase() === norm ||
+          (o.text_hi && o.text_hi.trim().toLowerCase() === norm) ||
+          o.id === sel
+      )
+      return sum + (matched ? Number(matched.points || 0) : 0)
+    }, 0)
+    return Math.round(pts * 100) / 100
+  }
 
   const filtered = useMemo(() => {
     const q = search.toLowerCase().trim()
@@ -60,13 +90,23 @@ export function FormResponsesTab({ form, submissions }: FormResponsesTabProps) {
       .slice(-14)
       .map(([date, count]) => ({ date: date.slice(5), count }))
 
-    return { total, hindiCount, englishCount: total - hindiCount, todayCount, chartData }
+    const scoredSubs = submissions.filter((s) => typeof s.total_score === 'number')
+    const avgScore =
+      scoredSubs.length > 0
+        ? Math.round(
+            (scoredSubs.reduce((sum, s) => sum + Number(s.total_score || 0), 0) /
+              scoredSubs.length) *
+              100
+          ) / 100
+        : 0
+
+    return { total, hindiCount, englishCount: total - hindiCount, todayCount, chartData, avgScore }
   }, [submissions])
 
   return (
     <div className='space-y-6'>
       {/* Summary KPIs */}
-      <div className='grid gap-4 sm:grid-cols-3'>
+      <div className={`grid gap-4 ${isQuiz ? 'sm:grid-cols-4' : 'sm:grid-cols-3'}`}>
         <Card className='border-border/60'>
           <CardHeader className='pb-2'>
             <CardDescription className='text-xs flex items-center gap-1.5'>
@@ -93,6 +133,16 @@ export function FormResponsesTab({ form, submissions }: FormResponsesTabProps) {
             </CardTitle>
           </CardHeader>
         </Card>
+        {isQuiz && (
+          <Card className='border-border/60'>
+            <CardHeader className='pb-2'>
+              <CardDescription className='text-xs flex items-center gap-1.5'>
+                <Award className='size-3.5 text-primary' /> Avg Score
+              </CardDescription>
+              <CardTitle className='text-2xl font-bold'>{analytics.avgScore} pts</CardTitle>
+            </CardHeader>
+          </Card>
+        )}
       </div>
 
       {/* Daily Trend Chart */}
@@ -164,6 +214,7 @@ export function FormResponsesTab({ form, submissions }: FormResponsesTabProps) {
                   <tr>
                     <th className='py-2 pr-3'>#</th>
                     <th className='py-2 pr-3'>Respondent</th>
+                    {isQuiz && <th className='py-2 pr-3'>Score</th>}
                     <th className='py-2 pr-3'>Language</th>
                     <th className='py-2 pr-3'>Submitted At</th>
                     <th className='py-2 text-right'>Action</th>
@@ -174,6 +225,14 @@ export function FormResponsesTab({ form, submissions }: FormResponsesTabProps) {
                     <tr key={sub.id} className='hover:bg-muted/30'>
                       <td className='py-2.5 pr-3 font-mono'>{idx + 1}</td>
                       <td className='py-2.5 pr-3 font-medium'>{sub.respondent_label}</td>
+                      {isQuiz && (
+                        <td className='py-2.5 pr-3'>
+                          <Badge variant='secondary' className='text-[10px] font-mono'>
+                            {sub.total_score ?? 0}
+                            {sub.max_score ? ` / ${sub.max_score}` : ''} pts
+                          </Badge>
+                        </td>
+                      )}
                       <td className='py-2.5 pr-3'>
                         <Badge variant='outline' className='text-[10px]'>
                           {sub.language === 'hi' ? 'हिंदी' : 'EN'}
@@ -208,23 +267,41 @@ export function FormResponsesTab({ form, submissions }: FormResponsesTabProps) {
           {selected && (
             <>
               <DialogHeader>
-                <DialogTitle>{selected.respondent_label} — Response</DialogTitle>
+                <DialogTitle className='flex items-center gap-2'>
+                  <span>{selected.respondent_label} — Response</span>
+                  {isQuiz && selected.total_score !== undefined && (
+                    <Badge variant='secondary' className='text-xs font-mono'>
+                      {selected.total_score}
+                      {selected.max_score ? ` / ${selected.max_score}` : ''} pts
+                    </Badge>
+                  )}
+                </DialogTitle>
                 <DialogDescription className='text-xs'>
                   Submitted {new Date(selected.submitted_at).toLocaleString()} • Language:{' '}
                   {selected.language === 'hi' ? 'हिंदी' : 'English'}
                 </DialogDescription>
               </DialogHeader>
               <div className='space-y-3 pt-2 text-xs'>
-                {(selected.answers || []).map((ans, idx) => (
-                  <div key={ans.field_id || idx} className='rounded-lg border p-3 space-y-1'>
-                    <div className='font-semibold text-muted-foreground'>{ans.label}</div>
-                    <div className='text-sm text-foreground whitespace-pre-wrap'>
-                      {Array.isArray(ans.value)
-                        ? ans.value.join(', ') || '—'
-                        : ans.value || '—'}
+                {(selected.answers || []).map((ans, idx) => {
+                  const pts = getAnswerPoints(ans)
+                  return (
+                    <div key={ans.field_id || idx} className='rounded-lg border p-3 space-y-1'>
+                      <div className='flex items-center justify-between gap-2'>
+                        <div className='font-semibold text-muted-foreground'>{ans.label}</div>
+                        {isQuiz && pts !== undefined && (
+                          <Badge variant='outline' className='text-[10px] font-mono'>
+                            {pts > 0 ? `+${pts}` : pts} pts
+                          </Badge>
+                        )}
+                      </div>
+                      <div className='text-sm text-foreground whitespace-pre-wrap'>
+                        {Array.isArray(ans.value)
+                          ? ans.value.join(', ') || '—'
+                          : ans.value || '—'}
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  )
+                })}
               </div>
             </>
           )}

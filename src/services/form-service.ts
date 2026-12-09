@@ -15,6 +15,7 @@ export interface FormFieldOption {
   id: string
   text: string
   text_hi?: string
+  points?: number
 }
 
 export interface FormFieldItem {
@@ -37,6 +38,8 @@ export interface FormSettings {
   one_response_per_contact: boolean
   thank_you_message?: string
   thank_you_message_hi?: string
+  is_quiz?: boolean
+  show_score_to_respondent?: boolean
 }
 
 export interface FormItem {
@@ -63,11 +66,15 @@ export interface FormSubmissionItem {
   form_slug: string
   respondent_label: string
   language: 'en' | 'hi'
+  total_score?: number
+  max_score?: number
   answers: Array<{
     field_id: string
     label: string
     type: FormFieldType
     value: string | string[]
+    values?: string[]
+    points_earned?: number
   }>
   submitted_at: string
 }
@@ -84,6 +91,8 @@ export interface PublicFormPayload {
   end_at?: string
   thank_you_message: string
   thank_you_message_hi: string
+  is_quiz?: boolean
+  show_score_to_respondent?: boolean
   fields: FormFieldItem[]
 }
 
@@ -180,7 +189,7 @@ export const formService = {
 
   async generateFieldsWithAI(
     id: string,
-    payload: { prompt: string; fieldCount?: number }
+    payload: { prompt: string; fieldCount?: number; isQuiz?: boolean }
   ): Promise<
     Array<{
       type: FormFieldType
@@ -190,7 +199,7 @@ export const formService = {
       placeholder_hi: string
       helper_text: string
       required: boolean
-      options: Array<{ text: string; text_hi: string }>
+      options: Array<{ text: string; text_hi: string; points?: number }>
     }>
   > {
     const res = await apiFetch(`/api/admin/forms/${id}/ai/generate-fields`, {
@@ -246,7 +255,12 @@ export const formService = {
   async submitPublicForm(
     slug: string,
     payload: { answers: Record<string, string | string[]>; language: 'en' | 'hi' }
-  ): Promise<{ message: string }> {
+  ): Promise<{
+    message: string
+    is_quiz?: boolean
+    total_score?: number
+    max_score?: number
+  }> {
     const res = await fetch(apiUrl(`/api/public/forms/${slug}/submit`), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

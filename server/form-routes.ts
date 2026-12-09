@@ -24,6 +24,7 @@ export interface FormFieldOption {
   id: string
   text: string
   text_hi?: string
+  points?: number
 }
 
 export interface FormField {
@@ -46,6 +47,8 @@ export interface FormSettings {
   one_response_per_contact: boolean
   thank_you_message?: string
   thank_you_message_hi?: string
+  is_quiz?: boolean
+  show_score_to_respondent?: boolean
 }
 
 export interface FormRecord {
@@ -87,6 +90,23 @@ const RESERVED_SLUGS = new Set([
 
 function safeId(doc: any): string {
   return String(doc?._id || doc?.id || '')
+}
+
+function normalizeFormSettings(raw: any): FormSettings {
+  return {
+    start_at: raw?.settings?.start_at || raw?.start_at || '',
+    end_at: raw?.settings?.end_at || raw?.end_at || '',
+    one_response_per_contact: Boolean(
+      raw?.settings?.one_response_per_contact ?? raw?.one_response_per_contact
+    ),
+    thank_you_message: raw?.settings?.thank_you_message || raw?.thank_you_message || '',
+    thank_you_message_hi:
+      raw?.settings?.thank_you_message_hi || raw?.thank_you_message_hi || '',
+    is_quiz: Boolean(raw?.settings?.is_quiz ?? raw?.is_quiz),
+    show_score_to_respondent: Boolean(
+      raw?.settings?.show_score_to_respondent ?? raw?.show_score_to_respondent
+    ),
+  }
 }
 
 function isObjectId(val: string): boolean {
@@ -247,11 +267,16 @@ export function registerFormRoutes({
         needsOptions && Array.isArray(f?.options)
           ? f.options
               .filter((o: any) => String(o?.text || '').trim().length > 0)
-              .map((o: any, oIdx: number) => ({
-                id: String(o.id || `fopt_${idx}_${oIdx}_${Date.now()}`),
-                text: String(o.text || '').trim(),
-                text_hi: String(o.text_hi || '').trim(),
-              }))
+              .map((o: any, oIdx: number) => {
+                const rawPts = Number(o?.points)
+                const points = Number.isFinite(rawPts) ? Math.round(rawPts * 100) / 100 : 0
+                return {
+                  id: String(o.id || `fopt_${idx}_${oIdx}_${Date.now()}`),
+                  text: String(o.text || '').trim(),
+                  text_hi: String(o.text_hi || '').trim(),
+                  points,
+                }
+              })
           : []
 
       return {
@@ -280,7 +305,7 @@ export function registerFormRoutes({
       const all = await dbGetAll('forms')
       let list = all
         .filter((f: any) => !f.isDeleted)
-        .map((f: any) => ({ ...f, id: safeId(f) }))
+        .map((f: any) => ({ ...f, id: safeId(f), settings: normalizeFormSettings(f) }))
 
       if (departmentId && departmentId !== 'all') {
         list = list.filter((f) => f.department_id === departmentId)
@@ -333,7 +358,10 @@ export function registerFormRoutes({
       if (!form || form.isDeleted) {
         return res.status(404).json({ success: false, error: 'Form not found' })
       }
-      res.json({ success: true, data: { ...form, id: safeId(form) } })
+      res.json({
+        success: true,
+        data: { ...form, id: safeId(form), settings: normalizeFormSettings(form) },
+      })
     } catch (err: any) {
       res.status(500).json({ success: false, error: err?.message || 'Failed to load form' })
     }
@@ -429,6 +457,8 @@ export function registerFormRoutes({
           status: 'draft',
           fields: sanitizeFields(fields),
           one_response_per_contact: onePerContact,
+          is_quiz: Boolean(settings?.is_quiz),
+          show_score_to_respondent: Boolean(settings?.show_score_to_respondent),
           thank_you_message: thankYouEn,
           thank_you_message_hi: thankYouHi,
           ...(settings?.start_at ? { start_at: settings.start_at } : {}),
@@ -439,6 +469,8 @@ export function registerFormRoutes({
             one_response_per_contact: onePerContact,
             thank_you_message: thankYouEn,
             thank_you_message_hi: thankYouHi,
+            is_quiz: Boolean(settings?.is_quiz),
+            show_score_to_respondent: Boolean(settings?.show_score_to_respondent),
           },
           total_submissions: 0,
           isDeleted: false,
@@ -476,12 +508,18 @@ export function registerFormRoutes({
         if (req.body.fields !== undefined) patch.fields = sanitizeFields(req.body.fields)
         if (req.body.settings !== undefined) {
           const mergedSettings = {
-            ...(existing.settings || {}),
+            ...normalizeFormSettings(existing),
             ...req.body.settings,
           }
           patch.settings = mergedSettings
           if (mergedSettings.one_response_per_contact !== undefined) {
             patch.one_response_per_contact = Boolean(mergedSettings.one_response_per_contact)
+          }
+          if (mergedSettings.is_quiz !== undefined) {
+            patch.is_quiz = Boolean(mergedSettings.is_quiz)
+          }
+          if (mergedSettings.show_score_to_respondent !== undefined) {
+            patch.show_score_to_respondent = Boolean(mergedSettings.show_score_to_respondent)
           }
           if (mergedSettings.thank_you_message !== undefined) {
             patch.thank_you_message = String(mergedSettings.thank_you_message || '').trim()
@@ -514,7 +552,12 @@ export function registerFormRoutes({
         if (patch.slug) await invalidateFormCache(patch.slug)
 
         const updated = await dbGetOne('forms', id)
-        res.json({ success: true, data: updated ? { ...updated, id: safeId(updated) } : null })
+        res.json({
+          success: true,
+          data: updated
+            ? { ...updated, id: safeId(updated), settings: normalizeFormSettings(updated) }
+            : null,
+        })
       } catch (err: any) {
         res.status(500).json({ success: false, error: err?.message || 'Failed to update form' })
       }
@@ -573,12 +616,14 @@ export function registerFormRoutes({
         )
 
       const fields: FormField[] = Array.isArray(form.fields) ? form.fields : []
+      const isQuiz = Boolean(form.settings?.is_quiz ?? form.is_quiz)
       const escapeCsv = (val: any) => `"${String(val ?? '').replace(/"/g, '""')}"`
 
       const headers = [
         '#',
         'Submitted At',
         'Language',
+        ...(isQuiz ? ['Total Score', 'Max Score'] : []),
         ...fields.map((f) => f.label),
       ]
 
@@ -590,6 +635,7 @@ export function registerFormRoutes({
           idx + 1,
           s.submitted_at || '',
           s.language || 'en',
+          ...(isQuiz ? [s.total_score ?? 0, s.max_score ?? 0] : []),
           ...fields.map((f) => {
             const ans = ansMap.get(f.id)
             if (Array.isArray(ans?.values) && ans.values.length > 0) {
@@ -627,7 +673,7 @@ export function registerFormRoutes({
         if (!form) {
           return res.status(404).json({ success: false, error: 'Form not found' })
         }
-        const { prompt, fieldCount } = req.body || {}
+        const { prompt, fieldCount, isQuiz } = req.body || {}
         if (!prompt || !String(prompt).trim()) {
           return res.status(400).json({ success: false, error: 'Prompt is required.' })
         }
@@ -636,6 +682,7 @@ export function registerFormRoutes({
           formTitle: String(form.title || 'Form'),
           prompt: String(prompt).trim(),
           fieldCount,
+          isQuiz: Boolean(isQuiz ?? form.settings?.is_quiz ?? form.is_quiz),
         })
 
         res.json({ success: true, data: generated })
@@ -716,16 +763,7 @@ export function registerFormRoutes({
       id: safeId(found),
       description: String(found.description || '').trim(),
       fields: Array.isArray(found.fields) ? found.fields : [],
-      settings: {
-        start_at: found.settings?.start_at || found.start_at || '',
-        end_at: found.settings?.end_at || found.end_at || '',
-        one_response_per_contact: Boolean(
-          found.settings?.one_response_per_contact ?? found.one_response_per_contact
-        ),
-        thank_you_message: found.settings?.thank_you_message || found.thank_you_message || '',
-        thank_you_message_hi:
-          found.settings?.thank_you_message_hi || found.thank_you_message_hi || '',
-      },
+      settings: normalizeFormSettings(found),
     }
     await assessmentCache.set(cacheKey, normalized, 300)
     return normalized
@@ -757,7 +795,15 @@ export function registerFormRoutes({
           thank_you_message_hi:
             form.settings?.thank_you_message_hi ||
             'धन्यवाद! आपका उत्तर सफलतापूर्वक दर्ज कर लिया गया है।',
-          fields: windowStatus === 'live' ? form.fields : [],
+          is_quiz: Boolean(form.settings?.is_quiz),
+          show_score_to_respondent: Boolean(form.settings?.show_score_to_respondent),
+          fields:
+            windowStatus === 'live'
+              ? (form.fields || []).map((f) => ({
+                  ...f,
+                  options: (f.options || []).map(({ points: _points, ...opt }) => opt),
+                }))
+              : [],
         },
       })
     } catch (err: any) {
@@ -781,16 +827,20 @@ export function registerFormRoutes({
       }
 
       const { answers: rawAnswers = {}, language = 'en' } = req.body || {}
+      const isQuiz = Boolean(form.settings?.is_quiz)
       const structuredAnswers: Array<{
         field_id: string
         label: string
         type: FormFieldType
         value: string
         values?: string[]
+        points_earned?: number
       }> = []
 
       let respondentLabel = 'Anonymous'
       let contactNormalized = ''
+      let totalScore = 0
+      let maxScore = 0
 
       for (const field of form.fields || []) {
         const val = rawAnswers[field.id]
@@ -851,6 +901,38 @@ export function registerFormRoutes({
           : undefined
         const stringValue = arrayValues ? arrayValues.join(', ') : String(val ?? '').trim()
 
+        let pointsEarned: number | undefined
+        if (
+          isQuiz &&
+          (field.type === 'radio' || field.type === 'dropdown' || field.type === 'checkbox')
+        ) {
+          const opts = Array.isArray(field.options) ? field.options : []
+          const fieldMax =
+            field.type === 'checkbox'
+              ? opts.reduce((sum, o) => sum + Math.max(0, Number(o.points || 0)), 0)
+              : opts.reduce((max, o) => Math.max(max, Number(o.points || 0)), 0)
+          maxScore += fieldMax
+
+          const selectedTexts = arrayValues
+            ? arrayValues
+            : stringValue
+              ? [stringValue]
+              : []
+          const fieldPts = selectedTexts.reduce((sum, sel) => {
+            const normSel = sel.trim().toLowerCase()
+            const matched = opts.find(
+              (o) =>
+                o.text.trim().toLowerCase() === normSel ||
+                (o.text_hi && o.text_hi.trim().toLowerCase() === normSel) ||
+                o.id === sel
+            )
+            return sum + (matched ? Number(matched.points || 0) : 0)
+          }, 0)
+
+          pointsEarned = Math.round(fieldPts * 100) / 100
+          totalScore += pointsEarned
+        }
+
         if (stringValue.length > 0) {
           structuredAnswers.push({
             field_id: field.id,
@@ -858,6 +940,7 @@ export function registerFormRoutes({
             type: field.type,
             value: stringValue,
             ...(arrayValues ? { values: arrayValues } : {}),
+            ...(pointsEarned !== undefined ? { points_earned: pointsEarned } : {}),
           })
         }
       }
@@ -878,6 +961,9 @@ export function registerFormRoutes({
       }
 
       const nowIso = new Date().toISOString()
+      const roundedTotal = Math.round(totalScore * 100) / 100
+      const roundedMax = Math.round(maxScore * 100) / 100
+
       await dbInsert('form_submissions', {
         form_id: form.id,
         form_slug: form.slug,
@@ -886,6 +972,7 @@ export function registerFormRoutes({
         contact_normalized: contactNormalized,
         language: language === 'hi' ? 'hi' : 'en',
         answers: structuredAnswers,
+        ...(isQuiz ? { total_score: roundedTotal, max_score: roundedMax } : {}),
         submitted_at: nowIso,
       })
 
@@ -903,6 +990,14 @@ export function registerFormRoutes({
               'धन्यवाद! आपका उत्तर सफलतापूर्वक दर्ज कर लिया गया है।'
             : form.settings?.thank_you_message ||
               'Thank you! Your response has been recorded.',
+        ...(isQuiz
+          ? {
+              is_quiz: true,
+              ...(form.settings?.show_score_to_respondent
+                ? { total_score: roundedTotal, max_score: roundedMax }
+                : {}),
+            }
+          : {}),
       })
     } catch (err: any) {
       res.status(500).json({ success: false, error: err?.message || 'Submission failed' })

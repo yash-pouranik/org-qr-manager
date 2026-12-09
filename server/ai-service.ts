@@ -561,7 +561,7 @@ export interface GeneratedFormFieldOutput {
   placeholder_hi: string
   helper_text: string
   required: boolean
-  options: Array<{ text: string; text_hi: string }>
+  options: Array<{ text: string; text_hi: string; points: number }>
 }
 
 /**
@@ -571,17 +571,19 @@ export async function generateFormFieldsWithAI(input: {
   formTitle: string
   prompt: string
   fieldCount?: number
+  isQuiz?: boolean
 }): Promise<GeneratedFormFieldOutput[]> {
   const client = getOpenAiClient()
   const count = Math.min(25, Math.max(2, Number(input.fieldCount || 7)))
 
   const systemPrompt = [
     'You are an expert UX form designer and bilingual (English + Hindi) copywriter.',
-    'Generate clean, practical form fields matching the requested topic and approximate count.',
+    'Generate clean, practical form fields matching the requested topic, pasted questions/options/marks (if provided), and approximate count.',
     'Rules:',
     '- Supported types: short_text, long_text, number, phone, email, date, dropdown, radio, checkbox.',
     '- Provide BOTH clear English ("label", "placeholder", "options[].text") AND natural Hindi in Devanagari ("label_hi", "placeholder_hi", "options[].text_hi").',
-    '- For dropdown, radio, checkbox: provide 2-6 realistic options; for all other types: options must be [].',
+    '- For dropdown, radio, checkbox: provide 2-6 realistic options (or the exact options from the user prompt); for all other types: options must be [].',
+    '- For each option, always include "points" (number). If the prompt specifies marks/points/scores for options (or if is_quiz is true), extract/assign those exact points per option; otherwise set points to 0.',
     '- Set required=true for essential fields (e.g. Full Name, Phone/Email) and false for optional feedback fields.',
   ].join('\n')
 
@@ -595,6 +597,7 @@ export async function generateFormFieldsWithAI(input: {
           form_title: input.formTitle,
           prompt: input.prompt,
           target_field_count: count,
+          is_quiz: Boolean(input.isQuiz),
         }),
       },
     ],
@@ -641,8 +644,9 @@ export async function generateFormFieldsWithAI(input: {
                       properties: {
                         text: { type: 'string' },
                         text_hi: { type: 'string' },
+                        points: { type: 'number' },
                       },
-                      required: ['text', 'text_hi'],
+                      required: ['text', 'text_hi', 'points'],
                     },
                   },
                 },

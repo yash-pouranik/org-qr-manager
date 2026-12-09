@@ -65,6 +65,7 @@ const FIELD_PALETTE: Array<{
 
 export function FormBuilderTab({ form, onUpdated }: FormBuilderTabProps) {
   const [fields, setFields] = useState<FormFieldItem[]>(form.fields || [])
+  const [isQuiz, setIsQuiz] = useState(Boolean(form.settings?.is_quiz))
   const [titleHi, setTitleHi] = useState(form.title_hi || '')
   const [descHi, setDescHi] = useState(form.description_hi || '')
   const [showHindi, setShowHindi] = useState(() =>
@@ -82,6 +83,7 @@ export function FormBuilderTab({ form, onUpdated }: FormBuilderTabProps) {
 
   useEffect(() => {
     setFields(form.fields || [])
+    setIsQuiz(Boolean(form.settings?.is_quiz))
     setTitleHi(form.title_hi || '')
     setDescHi(form.description_hi || '')
   }, [form])
@@ -105,8 +107,8 @@ export function FormBuilderTab({ form, onUpdated }: FormBuilderTabProps) {
         required: type === 'short_text' || type === 'phone' || type === 'email',
         options: needsOpts
           ? [
-              { id: `fopt_${now}_1`, text: 'Option 1', text_hi: '' },
-              { id: `fopt_${now}_2`, text: 'Option 2', text_hi: '' },
+              { id: `fopt_${now}_1`, text: 'Option 1', text_hi: '', points: 0 },
+              { id: `fopt_${now}_2`, text: 'Option 2', text_hi: '', points: 0 },
             ]
           : [],
       },
@@ -173,6 +175,10 @@ export function FormBuilderTab({ form, onUpdated }: FormBuilderTabProps) {
         title_hi: titleHi.trim(),
         description_hi: descHi.trim(),
         fields: fields.map((f, idx) => ({ ...f, order_index: idx })),
+        settings: {
+          ...form.settings,
+          is_quiz: isQuiz,
+        },
       })
       toast.success('Form fields saved!')
       onUpdated()
@@ -193,8 +199,10 @@ export function FormBuilderTab({ form, onUpdated }: FormBuilderTabProps) {
       const generated = await formService.generateFieldsWithAI(form.id, {
         prompt: aiPrompt.trim(),
         fieldCount: aiCount,
+        isQuiz,
       })
       const now = Date.now()
+      let hasGeneratedPoints = false
       const mapped: FormFieldItem[] = generated.map((g, idx) => ({
         id: `fld_ai_${now}_${idx}`,
         order_index: idx,
@@ -206,20 +214,32 @@ export function FormBuilderTab({ form, onUpdated }: FormBuilderTabProps) {
         helper_text: g.helper_text || '',
         helper_text_hi: '',
         required: Boolean(g.required),
-        options: (g.options || []).map((o, oIdx) => ({
-          id: `fopt_ai_${now}_${idx}_${oIdx}`,
-          text: o.text,
-          text_hi: o.text_hi || '',
-        })),
+        options: (g.options || []).map((o, oIdx) => {
+          const pts = Number.isFinite(Number(o.points)) ? Number(o.points) : 0
+          if (pts !== 0) hasGeneratedPoints = true
+          return {
+            id: `fopt_ai_${now}_${idx}_${oIdx}`,
+            text: o.text,
+            text_hi: o.text_hi || '',
+            points: pts,
+          }
+        }),
       }))
       const nextFields = (aiReplace ? mapped : [...fields, ...mapped]).map((f, idx) => ({
         ...f,
         order_index: idx,
       }))
+      const nextIsQuiz = isQuiz || hasGeneratedPoints
       setFields(nextFields)
+      if (nextIsQuiz && !isQuiz) setIsQuiz(true)
       setShowHindi(true)
       setAiOpen(false)
-      await formService.update(form.id, { fields: nextFields })
+      await formService.update(form.id, {
+        fields: nextFields,
+        ...(nextIsQuiz
+          ? { settings: { ...form.settings, is_quiz: true } }
+          : {}),
+      })
       onUpdated()
       toast.success(`Generated & saved ${mapped.length} bilingual fields!`)
     } catch (err: any) {
@@ -299,8 +319,14 @@ export function FormBuilderTab({ form, onUpdated }: FormBuilderTabProps) {
     <div className='space-y-4'>
       {/* Top Toolbar */}
       <div className='flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-card p-3'>
-        <div className='text-xs text-muted-foreground'>
-          <strong>{fields.length}</strong> fields configured
+        <div className='flex flex-wrap items-center gap-3 text-xs text-muted-foreground'>
+          <span>
+            <strong>{fields.length}</strong> fields configured
+          </span>
+          <label className='flex items-center gap-2 rounded-md border bg-muted/30 px-2.5 py-1 cursor-pointer'>
+            <Switch checked={isQuiz} onCheckedChange={setIsQuiz} />
+            <span className='font-medium text-foreground'>Quiz Points</span>
+          </label>
         </div>
         <div className='flex flex-wrap items-center gap-2'>
           <Button
@@ -537,7 +563,26 @@ export function FormBuilderTab({ form, onUpdated }: FormBuilderTabProps) {
 
                     {hasOpts && (
                       <div className='space-y-2 pt-1 border-t'>
-                        <Label className='text-[11px] text-muted-foreground'>Options</Label>
+                        <div className='flex items-center justify-between'>
+                          <Label className='text-[11px] text-muted-foreground'>
+                            Options {isQuiz ? '& Points' : ''}
+                          </Label>
+                          {isQuiz && (
+                            <Badge variant='secondary' className='text-[10px]'>
+                              Max:{' '}
+                              {field.type === 'checkbox'
+                                ? field.options.reduce(
+                                    (sum, o) => sum + Math.max(0, Number(o.points || 0)),
+                                    0
+                                  )
+                                : field.options.reduce(
+                                    (max, o) => Math.max(max, Number(o.points || 0)),
+                                    0
+                                  )}{' '}
+                              pts
+                            </Badge>
+                          )}
+                        </div>
                         {field.options.map((opt, oIdx) => (
                           <div key={opt.id} className='flex flex-wrap items-center gap-2'>
                             <Input
@@ -563,6 +608,27 @@ export function FormBuilderTab({ form, onUpdated }: FormBuilderTabProps) {
                                 placeholder={`विकल्प ${oIdx + 1} (हिंदी)`}
                                 className='h-7 text-xs flex-1 min-w-[140px] bg-muted/20'
                               />
+                            )}
+                            {isQuiz && (
+                              <div className='flex items-center gap-1'>
+                                <Input
+                                  type='number'
+                                  step='any'
+                                  value={opt.points ?? 0}
+                                  onChange={(e) => {
+                                    const val = e.target.value === '' ? 0 : Number(e.target.value)
+                                    const nextOpts = field.options.map((o, i) =>
+                                      i === oIdx
+                                        ? { ...o, points: Number.isFinite(val) ? val : 0 }
+                                        : o
+                                    )
+                                    updateField(idx, { options: nextOpts })
+                                  }}
+                                  className='h-7 w-20 text-xs text-right font-mono'
+                                  title='Points for this option'
+                                />
+                                <span className='text-[10px] text-muted-foreground'>pts</span>
+                              </div>
                             )}
                             {field.options.length > 1 && (
                               <Button
