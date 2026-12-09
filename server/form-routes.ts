@@ -832,8 +832,7 @@ export function registerFormRoutes({
         field_id: string
         label: string
         type: FormFieldType
-        value: string
-        values?: string[]
+        value: string[]
         points_earned?: number
       }> = []
 
@@ -943,8 +942,7 @@ export function registerFormRoutes({
             field_id: field.id,
             label: field.label,
             type: field.type,
-            value: stringValue,
-            ...(arrayValues ? { values: arrayValues } : {}),
+            value: arrayValues && arrayValues.length > 0 ? arrayValues : [stringValue],
             ...(pointsEarned !== undefined ? { points_earned: pointsEarned } : {}),
           })
         }
