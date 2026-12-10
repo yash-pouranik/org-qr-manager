@@ -162,11 +162,11 @@ export function registerFormRoutes({
     if (hasSecretKey()) {
       const pageSize = 200
       const allRows: any[] = []
-      for (let page = 0; page < 50; page++) {
+      for (let page = 1; page <= 50; page++) {
         const rows = await serverUrClient.db.getAll(collection, {
           limit: pageSize,
-          skip: page * pageSize,
-        })
+          page,
+        } as any)
         if (!Array.isArray(rows) || rows.length === 0) break
         allRows.push(...rows)
         if (rows.length < pageSize) break
