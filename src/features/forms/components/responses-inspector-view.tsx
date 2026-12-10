@@ -100,19 +100,19 @@ export function ResponsesInspectorView({
           </div>
         </CardHeader>
 
-        <CardContent className='pt-4 space-y-3'>
+        <CardContent className='pt-4 grid gap-3 md:grid-cols-2'>
           {(form.fields || []).map((field, idx) => {
             const ans = ansMap.get(field.id)
             const val = getAnswerText(ans)
             const pts = getAnswerPoints(form, ans)
             return (
-              <div key={field.id} className='rounded-lg border p-3 space-y-1'>
-                <div className='flex items-center justify-between gap-2'>
-                  <div className='text-xs font-semibold text-muted-foreground'>
+              <div key={field.id} className='rounded-lg border p-3 space-y-1 bg-muted/10'>
+                <div className='flex items-start justify-between gap-2'>
+                  <div className='text-xs font-semibold text-muted-foreground leading-snug'>
                     {idx + 1}. {field.label}
                   </div>
                   {isQuiz && pts !== undefined && (
-                    <Badge variant='outline' className='text-[10px] font-mono'>
+                    <Badge variant='outline' className='text-[10px] font-mono shrink-0'>
                       {pts > 0 ? `+${pts}` : pts} pts
                     </Badge>
                   )}

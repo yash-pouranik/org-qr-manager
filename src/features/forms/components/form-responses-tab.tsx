@@ -133,57 +133,57 @@ export function FormResponsesTab({ form, submissions }: FormResponsesTabProps) {
   }
 
   return (
-    <div className='space-y-5'>
+    <div className='space-y-4'>
       {/* Summary KPIs */}
-      <div className={`grid gap-4 ${isQuiz ? 'sm:grid-cols-4' : 'sm:grid-cols-3'}`}>
+      <div className={`grid grid-cols-2 gap-3 ${isQuiz ? 'lg:grid-cols-4' : 'lg:grid-cols-3'}`}>
         <Card className='border-border/60'>
-          <CardHeader className='pb-2'>
-            <CardDescription className='text-xs flex items-center gap-1.5'>
-              <Users className='size-3.5 text-primary' /> Total Responses
+          <CardHeader className='p-3 sm:p-4 pb-2'>
+            <CardDescription className='text-[11px] sm:text-xs flex items-center gap-1.5'>
+              <Users className='size-3.5 text-primary shrink-0' /> Total Responses
             </CardDescription>
-            <CardTitle className='text-2xl font-bold'>{analytics.total}</CardTitle>
+            <CardTitle className='text-xl sm:text-2xl font-bold'>{analytics.total}</CardTitle>
           </CardHeader>
         </Card>
         <Card className='border-border/60'>
-          <CardHeader className='pb-2'>
-            <CardDescription className='text-xs flex items-center gap-1.5'>
-              <Calendar className='size-3.5 text-emerald-600' /> Today
+          <CardHeader className='p-3 sm:p-4 pb-2'>
+            <CardDescription className='text-[11px] sm:text-xs flex items-center gap-1.5'>
+              <Calendar className='size-3.5 text-emerald-600 shrink-0' /> Today
             </CardDescription>
-            <CardTitle className='text-2xl font-bold'>{analytics.todayCount}</CardTitle>
+            <CardTitle className='text-xl sm:text-2xl font-bold'>{analytics.todayCount}</CardTitle>
           </CardHeader>
         </Card>
-        <Card className='border-border/60'>
-          <CardHeader className='pb-2'>
-            <CardDescription className='text-xs flex items-center gap-1.5'>
-              <Languages className='size-3.5 text-amber-600' /> Language Split
+        <Card className='border-border/60 col-span-2 sm:col-span-1'>
+          <CardHeader className='p-3 sm:p-4 pb-2'>
+            <CardDescription className='text-[11px] sm:text-xs flex items-center gap-1.5'>
+              <Languages className='size-3.5 text-amber-600 shrink-0' /> Language Split
             </CardDescription>
-            <CardTitle className='text-lg font-bold'>
+            <CardTitle className='text-base sm:text-lg font-bold'>
               EN: {analytics.englishCount} • हिंदी: {analytics.hindiCount}
             </CardTitle>
           </CardHeader>
         </Card>
         {isQuiz && (
-          <Card className='border-border/60'>
-            <CardHeader className='pb-2'>
-              <CardDescription className='text-xs flex items-center gap-1.5'>
-                <Award className='size-3.5 text-primary' /> Avg Score
+          <Card className='border-border/60 col-span-2 sm:col-span-1'>
+            <CardHeader className='p-3 sm:p-4 pb-2'>
+              <CardDescription className='text-[11px] sm:text-xs flex items-center gap-1.5'>
+                <Award className='size-3.5 text-primary shrink-0' /> Avg Score
               </CardDescription>
-              <CardTitle className='text-2xl font-bold'>{analytics.avgScore} pts</CardTitle>
+              <CardTitle className='text-xl sm:text-2xl font-bold'>{analytics.avgScore} pts</CardTitle>
             </CardHeader>
           </Card>
         )}
       </div>
 
       {/* Filters + Export Toolbar */}
-      <div className='flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-card p-3'>
-        <div className='flex flex-wrap items-center gap-2'>
-          <div className='relative w-52'>
+      <div className='flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 rounded-xl border bg-card p-3'>
+        <div className='grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2'>
+          <div className='relative col-span-2 sm:w-52'>
             <SearchIcon className='absolute left-2.5 top-2.5 size-3.5 text-muted-foreground' />
             <Input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder='Search responses...'
-              className='h-8 pl-8 text-xs'
+              className='h-8 pl-8 text-xs w-full'
             />
           </div>
 
@@ -191,7 +191,7 @@ export function FormResponsesTab({ form, submissions }: FormResponsesTabProps) {
             value={langFilter}
             onValueChange={(v) => setLangFilter(v as 'all' | 'en' | 'hi')}
           >
-            <SelectTrigger className='h-8 w-28 text-xs'>
+            <SelectTrigger className='h-8 w-full sm:w-28 text-xs'>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -202,7 +202,7 @@ export function FormResponsesTab({ form, submissions }: FormResponsesTabProps) {
           </Select>
 
           <Select value={sortMode} onValueChange={(v) => setSortMode(v as SortMode)}>
-            <SelectTrigger className='h-8 w-36 text-xs'>
+            <SelectTrigger className='h-8 w-full sm:w-36 text-xs'>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -216,7 +216,7 @@ export function FormResponsesTab({ form, submissions }: FormResponsesTabProps) {
 
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button type='button' size='sm' variant='outline' className='h-8 gap-1.5 text-xs'>
+            <Button type='button' size='sm' variant='outline' className='h-8 w-full sm:w-auto gap-1.5 text-xs'>
               <Download className='size-3.5' />
               Export ({filtered.length})
               <ChevronDown className='size-3.5 opacity-60' />
@@ -241,17 +241,19 @@ export function FormResponsesTab({ form, submissions }: FormResponsesTabProps) {
 
       {/* 3 Response View Modes */}
       <Tabs value={viewMode} onValueChange={(v) => setViewMode(v as ViewMode)}>
-        <TabsList>
-          <TabsTrigger value='summary' className='gap-1.5 text-xs'>
-            <BarChart3 className='size-3.5' /> Summary &amp; Charts
-          </TabsTrigger>
-          <TabsTrigger value='matrix' className='gap-1.5 text-xs'>
-            <Table2 className='size-3.5' /> Matrix Table ({filtered.length})
-          </TabsTrigger>
-          <TabsTrigger value='individual' className='gap-1.5 text-xs'>
-            <UserCheck className='size-3.5' /> Individual (1-by-1)
-          </TabsTrigger>
-        </TabsList>
+        <div className='overflow-x-auto pb-1'>
+          <TabsList className='w-full sm:w-auto inline-flex'>
+            <TabsTrigger value='summary' className='flex-1 sm:flex-initial gap-1.5 text-xs'>
+              <BarChart3 className='size-3.5' /> Summary
+            </TabsTrigger>
+            <TabsTrigger value='matrix' className='flex-1 sm:flex-initial gap-1.5 text-xs'>
+              <Table2 className='size-3.5' /> Table ({filtered.length})
+            </TabsTrigger>
+            <TabsTrigger value='individual' className='flex-1 sm:flex-initial gap-1.5 text-xs'>
+              <UserCheck className='size-3.5' /> Individual
+            </TabsTrigger>
+          </TabsList>
+        </div>
 
         <TabsContent value='summary' className='pt-3'>
           <ResponsesSummaryView form={form} submissions={filtered} />
