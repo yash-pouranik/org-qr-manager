@@ -160,8 +160,18 @@ export function registerFormRoutes({
 
   async function dbGetAll(collection: string): Promise<any[]> {
     if (hasSecretKey()) {
-      const rows = await serverUrClient.db.getAll(collection)
-      return Array.isArray(rows) ? rows : []
+      const pageSize = 200
+      const allRows: any[] = []
+      for (let page = 0; page < 50; page++) {
+        const rows = await serverUrClient.db.getAll(collection, {
+          limit: pageSize,
+          skip: page * pageSize,
+        })
+        if (!Array.isArray(rows) || rows.length === 0) break
+        allRows.push(...rows)
+        if (rows.length < pageSize) break
+      }
+      return allRows
     }
     if (collection === 'forms') return memForms
     if (collection === 'form_submissions') return memSubmissions
@@ -983,7 +993,6 @@ export function registerFormRoutes({
         total_submissions: Number(form.total_submissions || 0) + 1,
         updated_at: nowIso,
       })
-      await invalidateFormCache(form.slug)
 
       res.status(201).json({
         success: true,
