@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react'
 import { useParams } from '@tanstack/react-router'
 import {
   AlertTriangle,
+  ArrowLeft,
+  ArrowRight,
   CheckCircle2,
   Languages,
   Lock,
@@ -70,6 +72,9 @@ const COPY = {
     editAnswers: 'Edit Answers',
     confirmSubmit: 'Confirm & Submit',
     notAnswered: 'Not answered',
+    continueBtn: 'Continue',
+    backToOverview: 'View Instructions',
+    questionsCount: (n: number) => `${n} ${n === 1 ? 'Question' : 'Questions'}`,
     requiredErr: (label: string) => `Please fill in required field: ${label}`,
   },
   hi: {
@@ -97,6 +102,9 @@ const COPY = {
     editAnswers: 'सुधार करें',
     confirmSubmit: 'पुष्टि करें और जमा करें',
     notAnswered: 'उत्तर नहीं दिया',
+    continueBtn: 'आगे बढ़ें',
+    backToOverview: 'विवरण देखें',
+    questionsCount: (n: number) => `${n} प्रश्न`,
     requiredErr: (label: string) => `कृपया आवश्यक फ़ील्ड भरें: ${label}`,
   },
 } as const
@@ -119,6 +127,7 @@ export function PublicFormRunner() {
 
   const [answers, setAnswers] = useState<Record<string, string | string[]>>({})
   const [otherTexts, setOtherTexts] = useState<Record<string, string>>({})
+  const [started, setStarted] = useState(false)
   const [pendingSubmission, setPendingSubmission] = useState<Record<string, string | string[]> | null>(
     null
   )
@@ -356,22 +365,25 @@ export function PublicFormRunner() {
 
   const displayTitle = lang === 'hi' && form.title_hi?.trim() ? form.title_hi : form.title
   const displayDesc =
-    lang === 'hi' && form.description_hi?.trim() ? form.description_hi : form.description
+    lang === 'hi' && form.description_hi?.trim()
+      ? form.description_hi.trim()
+      : (form.description || '').trim()
 
   return (
     <div className={bgClass}>
       {LanguageTogglePill}
       <div className='w-full max-w-2xl space-y-5'>
-        <div className='text-center space-y-2'>
-          <div className='inline-flex items-center gap-1.5 rounded-full border border-amber-400/60 bg-white/80 px-3.5 py-1 text-xs font-semibold text-amber-800 shadow-xs'>
-            <Sparkles className='size-3.5 text-amber-500' />
-            <span>{t.badge}</span>
+        {(form.window_status !== 'live' || started) && (
+          <div className='text-center space-y-2'>
+            <div className='inline-flex items-center gap-1.5 rounded-full border border-amber-400/60 bg-white/80 px-3.5 py-1 text-xs font-semibold text-amber-800 shadow-xs'>
+              <Sparkles className='size-3.5 text-amber-500' />
+              <span>{t.badge}</span>
+            </div>
+            <h1 className='text-2xl sm:text-3xl font-bold tracking-tight text-emerald-950'>
+              {displayTitle}
+            </h1>
           </div>
-          <h1 className='text-2xl sm:text-3xl font-bold tracking-tight text-emerald-950'>
-            {displayTitle}
-          </h1>
-          {displayDesc && <p className='text-sm text-stone-700 max-w-lg mx-auto'>{displayDesc}</p>}
-        </div>
+        )}
 
         {form.window_status !== 'live' ? (
           <Card className='text-center bg-white/95 border-amber-200 text-stone-900 shadow-xl'>
@@ -393,9 +405,55 @@ export function PublicFormRunner() {
               </CardDescription>
             </CardHeader>
           </Card>
+        ) : !started ? (
+          <Card className='bg-white/95 border-emerald-200/80 text-stone-900 shadow-xl'>
+            <CardHeader className='space-y-4 text-center pb-2'>
+              <div className='mx-auto inline-flex items-center gap-1.5 rounded-full border border-amber-400/60 bg-amber-50 px-3.5 py-1 text-xs font-semibold text-amber-800'>
+                <Sparkles className='size-3.5 text-amber-500' />
+                <span>{t.badge}</span>
+              </div>
+              <CardTitle className='text-2xl sm:text-3xl font-bold tracking-tight text-emerald-950'>
+                {displayTitle}
+              </CardTitle>
+              {displayDesc && (
+                <CardDescription className='text-sm sm:text-base text-stone-700 leading-relaxed whitespace-pre-wrap text-left rounded-xl border border-stone-200/80 bg-stone-50/70 p-4'>
+                  {displayDesc}
+                </CardDescription>
+              )}
+            </CardHeader>
+            <CardContent className='pt-4 space-y-4'>
+              <div className='flex items-center justify-center'>
+                <span className='inline-flex items-center rounded-full bg-emerald-50 border border-emerald-200 px-3 py-1 text-xs font-medium text-emerald-800'>
+                  {t.questionsCount(form.fields.length)}
+                </span>
+              </div>
+              <Button
+                type='button'
+                size='lg'
+                onClick={() => setStarted(true)}
+                className='w-full gap-2 bg-emerald-700 hover:bg-emerald-800 text-white font-semibold cursor-pointer'
+              >
+                <span>{t.continueBtn}</span>
+                <ArrowRight className='size-4' />
+              </Button>
+            </CardContent>
+          </Card>
         ) : (
           <Card className='bg-white/95 border-emerald-200/80 text-stone-900 shadow-xl'>
             <CardContent className='pt-6'>
+              <div className='mb-4 flex items-center justify-between border-b border-stone-200/70 pb-3'>
+                <button
+                  type='button'
+                  onClick={() => setStarted(false)}
+                  className='inline-flex items-center gap-1.5 text-xs font-medium text-emerald-800 hover:underline cursor-pointer'
+                >
+                  <ArrowLeft className='size-3.5' />
+                  <span>{t.backToOverview}</span>
+                </button>
+                <span className='text-xs text-stone-500'>
+                  {t.questionsCount(form.fields.length)}
+                </span>
+              </div>
               <form onSubmit={handleSubmit} className='space-y-5'>
                 {form.fields.map((field) => {
                   const label =

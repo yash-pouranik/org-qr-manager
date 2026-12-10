@@ -66,8 +66,10 @@ const FIELD_PALETTE: Array<{
 export function FormBuilderTab({ form, onUpdated }: FormBuilderTabProps) {
   const [fields, setFields] = useState<FormFieldItem[]>(form.fields || [])
   const [isQuiz, setIsQuiz] = useState(Boolean(form.settings?.is_quiz))
+  const [title, setTitle] = useState(form.title || '')
+  const [desc, setDesc] = useState((form.description || '').trim())
   const [titleHi, setTitleHi] = useState(form.title_hi || '')
-  const [descHi, setDescHi] = useState(form.description_hi || '')
+  const [descHi, setDescHi] = useState((form.description_hi || '').trim())
   const [showHindi, setShowHindi] = useState(() =>
     Boolean(form.title_hi || (form.fields || []).some((f) => f.label_hi))
   )
@@ -84,8 +86,10 @@ export function FormBuilderTab({ form, onUpdated }: FormBuilderTabProps) {
   useEffect(() => {
     setFields(form.fields || [])
     setIsQuiz(Boolean(form.settings?.is_quiz))
+    setTitle(form.title || '')
+    setDesc((form.description || '').trim())
     setTitleHi(form.title_hi || '')
-    setDescHi(form.description_hi || '')
+    setDescHi((form.description_hi || '').trim())
   }, [form])
 
   const addField = (type: FormFieldType) => {
@@ -169,10 +173,17 @@ export function FormBuilderTab({ form, onUpdated }: FormBuilderTabProps) {
       }
     }
 
+    if (!title.trim()) {
+      toast.error('Form title (English) is required.')
+      return
+    }
+
     try {
       setIsSaving(true)
       await formService.update(form.id, {
+        title: title.trim(),
         title_hi: titleHi.trim(),
+        description: desc.trim() || ' ',
         description_hi: descHi.trim(),
         fields: fields.map((f, idx) => ({ ...f, order_index: idx })),
         settings: {
@@ -405,30 +416,57 @@ export function FormBuilderTab({ form, onUpdated }: FormBuilderTabProps) {
 
         {/* Center Canvas */}
         <div className='space-y-4'>
-          {showHindi && (
-            <Card className='border-primary/30 bg-primary/5'>
-              <CardHeader className='pb-2'>
-                <CardTitle className='text-xs font-semibold'>
-                  Form Header (हिंदी / Hindi)
-                </CardTitle>
-              </CardHeader>
-              <CardContent className='space-y-2 text-xs'>
-                <Input
-                  value={titleHi}
-                  onChange={(e) => setTitleHi(e.target.value)}
-                  placeholder='फॉर्म का हिंदी शीर्षक...'
-                  className='h-8 text-xs bg-background'
-                />
-                <Textarea
-                  value={descHi}
-                  onChange={(e) => setDescHi(e.target.value)}
-                  placeholder='फॉर्म का हिंदी विवरण...'
-                  rows={2}
-                  className='text-xs bg-background'
-                />
-              </CardContent>
-            </Card>
-          )}
+          <Card className='border-primary/25 bg-card'>
+            <CardHeader className='pb-3'>
+              <CardTitle className='text-xs font-semibold uppercase tracking-wider text-muted-foreground'>
+                Form Title &amp; Description (EN &amp; हिंदी)
+              </CardTitle>
+            </CardHeader>
+            <CardContent className='space-y-3 text-xs'>
+              <div className='grid gap-3 sm:grid-cols-2'>
+                <div className='space-y-1'>
+                  <Label className='text-[11px] text-muted-foreground'>Title (English) *</Label>
+                  <Input
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                    placeholder='Form title in English...'
+                    className='h-8 text-xs'
+                  />
+                </div>
+                <div className='space-y-1'>
+                  <Label className='text-[11px] text-muted-foreground'>शीर्षक (हिंदी)</Label>
+                  <Input
+                    value={titleHi}
+                    onChange={(e) => setTitleHi(e.target.value)}
+                    placeholder='फॉर्म का हिंदी शीर्षक...'
+                    className='h-8 text-xs bg-muted/20'
+                  />
+                </div>
+              </div>
+              <div className='grid gap-3 sm:grid-cols-2'>
+                <div className='space-y-1'>
+                  <Label className='text-[11px] text-muted-foreground'>Description (English)</Label>
+                  <Textarea
+                    value={desc}
+                    onChange={(e) => setDesc(e.target.value)}
+                    placeholder='Welcome note / instructions shown before starting the form...'
+                    rows={3}
+                    className='text-xs'
+                  />
+                </div>
+                <div className='space-y-1'>
+                  <Label className='text-[11px] text-muted-foreground'>विवरण (हिंदी)</Label>
+                  <Textarea
+                    value={descHi}
+                    onChange={(e) => setDescHi(e.target.value)}
+                    placeholder='फॉर्म शुरू करने से पहले दिखने वाला हिंदी विवरण...'
+                    rows={3}
+                    className='text-xs bg-muted/20'
+                  />
+                </div>
+              </div>
+            </CardContent>
+          </Card>
 
           {fields.length === 0 ? (
             <Card className='border-dashed py-12 text-center'>
