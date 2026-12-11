@@ -112,12 +112,20 @@ const COPY = {
 export function PublicFormRunner() {
   const { slug } = useParams({ strict: false }) as { slug: string }
 
-  const [lang, setLang] = useState<Lang>(() =>
-    localStorage.getItem(`form_lang_${slug}`) === 'hi' ? 'hi' : 'en'
-  )
+  const [lang, setLang] = useState<Lang>(() => {
+    try {
+      return localStorage.getItem(`form_lang_${slug}`) === 'hi' ? 'hi' : 'en'
+    } catch {
+      return 'en'
+    }
+  })
   const updateLang = (next: Lang) => {
     setLang(next)
-    localStorage.setItem(`form_lang_${slug}`, next)
+    try {
+      localStorage.setItem(`form_lang_${slug}`, next)
+    } catch {
+      // Ignore storage errors in restricted webviews
+    }
   }
   const t = COPY[lang]
 
@@ -370,7 +378,7 @@ export function PublicFormRunner() {
       : (form.description || '').trim()
 
   return (
-    <div className={bgClass}>
+    <div className={bgClass} translate='no'>
       {LanguageTogglePill}
       <div className='w-full max-w-2xl space-y-5'>
         {(form.window_status !== 'live' || started) && (
@@ -406,7 +414,8 @@ export function PublicFormRunner() {
             </CardHeader>
           </Card>
         ) : !started ? (
-          <Card className='bg-white/95 border-emerald-200/80 text-stone-900 shadow-xl'>
+          <div key='intro-step'>
+            <Card className='bg-white/95 border-emerald-200/80 text-stone-900 shadow-xl'>
             <CardHeader className='space-y-4 text-center pb-2'>
               <div className='mx-auto inline-flex items-center gap-1.5 rounded-full border border-amber-400/60 bg-amber-50 px-3.5 py-1 text-xs font-semibold text-amber-800'>
                 <Sparkles className='size-3.5 text-amber-500' />
@@ -437,9 +446,11 @@ export function PublicFormRunner() {
                 <ArrowRight className='size-4' />
               </Button>
             </CardContent>
-          </Card>
+            </Card>
+          </div>
         ) : (
-          <Card className='bg-white/95 border-emerald-200/80 text-stone-900 shadow-xl'>
+          <div key='questions-step'>
+            <Card className='bg-white/95 border-emerald-200/80 text-stone-900 shadow-xl'>
             <CardContent className='pt-6'>
               <div className='mb-4 flex items-center justify-between border-b border-stone-200/70 pb-3'>
                 <button
@@ -521,7 +532,7 @@ export function PublicFormRunner() {
                               <SelectValue placeholder={t.selectOption} />
                             </SelectTrigger>
                             <SelectContent>
-                              {field.options.map((opt) => {
+                              {(field.options || []).map((opt) => {
                                 const optLabel =
                                   lang === 'hi' && opt.text_hi?.trim() ? opt.text_hi : opt.text
                                 return (
@@ -532,7 +543,7 @@ export function PublicFormRunner() {
                               })}
                             </SelectContent>
                           </Select>
-                          {field.options.some(
+                          {(field.options || []).some(
                             (o) => isOtherOption(o) && answers[field.id] === o.text
                           ) && (
                             <Input
@@ -553,7 +564,7 @@ export function PublicFormRunner() {
 
                       {field.type === 'radio' && (
                         <div className='space-y-2 pt-1'>
-                          {field.options.map((opt) => {
+                          {(field.options || []).map((opt) => {
                             const optLabel =
                               lang === 'hi' && opt.text_hi?.trim() ? opt.text_hi : opt.text
                             const checked = answers[field.id] === opt.text
@@ -581,7 +592,7 @@ export function PublicFormRunner() {
                               </button>
                             )
                           })}
-                          {field.options.some(
+                          {(field.options || []).some(
                             (o) => isOtherOption(o) && answers[field.id] === o.text
                           ) && (
                             <Input
@@ -602,7 +613,7 @@ export function PublicFormRunner() {
 
                       {field.type === 'checkbox' && (
                         <div className='space-y-2 pt-1'>
-                          {field.options.map((opt) => {
+                          {(field.options || []).map((opt) => {
                             const optLabel =
                               lang === 'hi' && opt.text_hi?.trim() ? opt.text_hi : opt.text
                             const selected = Array.isArray(answers[field.id])
@@ -632,7 +643,7 @@ export function PublicFormRunner() {
                               </button>
                             )
                           })}
-                          {field.options.some(
+                          {(field.options || []).some(
                             (o) =>
                               isOtherOption(o) &&
                               Array.isArray(answers[field.id]) &&
@@ -668,7 +679,8 @@ export function PublicFormRunner() {
                 </Button>
               </form>
             </CardContent>
-          </Card>
+            </Card>
+          </div>
         )}
       </div>
 
