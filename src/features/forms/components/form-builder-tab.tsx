@@ -18,6 +18,7 @@ import {
   Sparkles,
   Languages,
   Loader2,
+  FileText,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -41,6 +42,7 @@ import {
   FormItem,
   formService,
 } from '@/services/form-service'
+import { parseFieldHelper, serializeFieldHelper } from '../utils/field-doc-utils'
 
 interface FormBuilderTabProps {
   form: FormItem
@@ -598,6 +600,141 @@ export function FormBuilderTab({ form, onUpdated }: FormBuilderTabProps) {
                         </div>
                       </div>
                     )}
+
+                    {(() => {
+                      const helperEn = parseFieldHelper(field.helper_text)
+                      const helperHi = parseFieldHelper(field.helper_text_hi)
+                      const hasAttachment = Boolean(
+                        helperEn.text || helperEn.docUrl || helperHi.text || helperHi.docLabel
+                      )
+                      return (
+                        <details
+                          open={hasAttachment}
+                          className='rounded-lg border border-dashed bg-muted/15 px-3 py-2'
+                        >
+                          <summary className='flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground cursor-pointer select-none'>
+                            <FileText className='size-3.5 text-primary' />
+                            <span>
+                              Instructions &amp; Document / PDF Link (Optional)
+                              {helperEn.docUrl ? ' — Attached' : ''}
+                            </span>
+                          </summary>
+                          <div className='mt-2.5 space-y-2.5'>
+                            <div className='grid gap-2 sm:grid-cols-2'>
+                              <div className='space-y-1'>
+                                <Label className='text-[11px] text-muted-foreground'>
+                                  Document / PDF URL
+                                </Label>
+                                <Input
+                                  value={helperEn.docUrl}
+                                  onChange={(e) => {
+                                    const nextUrl = e.target.value
+                                    updateField(idx, {
+                                      helper_text: serializeFieldHelper({
+                                        ...helperEn,
+                                        docUrl: nextUrl,
+                                      }),
+                                      ...(helperHi.text || helperHi.docLabel
+                                        ? {
+                                            helper_text_hi: serializeFieldHelper({
+                                              ...helperHi,
+                                              docUrl: nextUrl,
+                                            }),
+                                          }
+                                        : {}),
+                                    })
+                                  }}
+                                  placeholder='https://example.com/policy.pdf'
+                                  className='h-7 text-xs bg-background'
+                                />
+                              </div>
+                              <div className='space-y-1'>
+                                <Label className='text-[11px] text-muted-foreground'>
+                                  Document Button Label (EN)
+                                </Label>
+                                <Input
+                                  value={helperEn.docLabel}
+                                  onChange={(e) =>
+                                    updateField(idx, {
+                                      helper_text: serializeFieldHelper({
+                                        ...helperEn,
+                                        docLabel: e.target.value,
+                                      }),
+                                    })
+                                  }
+                                  placeholder='e.g. Download Policy PDF'
+                                  className='h-7 text-xs bg-background'
+                                />
+                              </div>
+                            </div>
+
+                            {(showHindi || Boolean(helperHi.docLabel)) && (
+                              <div className='space-y-1'>
+                                <Label className='text-[11px] text-muted-foreground'>
+                                  Document Button Label (हिंदी)
+                                </Label>
+                                <Input
+                                  value={helperHi.docLabel}
+                                  onChange={(e) =>
+                                    updateField(idx, {
+                                      helper_text_hi: serializeFieldHelper({
+                                        ...helperHi,
+                                        docUrl: helperEn.docUrl || helperHi.docUrl,
+                                        docLabel: e.target.value,
+                                      }),
+                                    })
+                                  }
+                                  placeholder='e.g. नीति दस्तावेज़ डाउनलोड करें'
+                                  className='h-7 text-xs bg-muted/20'
+                                />
+                              </div>
+                            )}
+
+                            <div className='grid gap-2 sm:grid-cols-2'>
+                              <div className='space-y-1'>
+                                <Label className='text-[11px] text-muted-foreground'>
+                                  Helper Text / Note (EN)
+                                </Label>
+                                <Input
+                                  value={helperEn.text}
+                                  onChange={(e) =>
+                                    updateField(idx, {
+                                      helper_text: serializeFieldHelper({
+                                        ...helperEn,
+                                        text: e.target.value,
+                                      }),
+                                    })
+                                  }
+                                  placeholder='Optional instructions shown below question...'
+                                  className='h-7 text-xs bg-background'
+                                />
+                              </div>
+                              {(showHindi || Boolean(helperHi.text)) && (
+                                <div className='space-y-1'>
+                                  <Label className='text-[11px] text-muted-foreground'>
+                                    Helper Text / Note (हिंदी)
+                                  </Label>
+                                  <Input
+                                    value={helperHi.text}
+                                    onChange={(e) =>
+                                      updateField(idx, {
+                                        helper_text_hi: serializeFieldHelper({
+                                          ...helperHi,
+                                          docUrl: helperEn.docUrl || helperHi.docUrl,
+                                          text: e.target.value,
+                                        }),
+                                      })
+                                    }
+                                    placeholder='वैकल्पिक निर्देश...'
+                                    className='h-7 text-xs bg-muted/20'
+                                  />
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                        </details>
+                      )
+                    })()}
 
                     {hasOpts && (
                       <div className='space-y-2 pt-1 border-t'>

@@ -256,6 +256,24 @@ export function registerFormRoutes({
     return { slug: `${candidateSlug.slice(0, 50)}-${Date.now().toString(36)}`, conflict: false }
   }
 
+  function sanitizeHelperDoc(raw: unknown): string {
+    const str = String(raw || '').trim()
+    if (!str) return ''
+    return str.replace(/\[\[doc:([^|\]]*)\|([^\]]*)\]\]/gi, (_full, lbl, rawUrl) => {
+      const url = String(rawUrl || '').trim()
+      try {
+        const parsed = new URL(url)
+        if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+          const cleanLbl = String(lbl || '').replace(/[|\]]/g, '').trim()
+          return `[[doc:${cleanLbl}|${url}]]`
+        }
+      } catch {
+        // Invalid URL stripped
+      }
+      return ''
+    }).trim()
+  }
+
   function sanitizeFields(rawFields: any[]): FormField[] {
     if (!Array.isArray(rawFields)) return []
     const allowedTypes = new Set<FormFieldType>([
@@ -297,8 +315,8 @@ export function registerFormRoutes({
         label_hi: String(f?.label_hi || '').trim(),
         placeholder: String(f?.placeholder || '').trim(),
         placeholder_hi: String(f?.placeholder_hi || '').trim(),
-        helper_text: String(f?.helper_text || '').trim(),
-        helper_text_hi: String(f?.helper_text_hi || '').trim(),
+        helper_text: sanitizeHelperDoc(f?.helper_text),
+        helper_text_hi: sanitizeHelperDoc(f?.helper_text_hi),
         required: Boolean(f?.required),
         options,
       }

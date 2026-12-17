@@ -5,6 +5,9 @@ import {
   ArrowLeft,
   ArrowRight,
   CheckCircle2,
+  Download,
+  ExternalLink,
+  FileText,
   Languages,
   Lock,
   Send,
@@ -32,6 +35,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { PublicFormPayload, formService } from '@/services/form-service'
+import { parseFieldHelper } from './utils/field-doc-utils'
 
 type Lang = 'en' | 'hi'
 
@@ -473,6 +477,17 @@ export function PublicFormRunner() {
                     lang === 'hi' && field.placeholder_hi?.trim()
                       ? field.placeholder_hi
                       : field.placeholder || ''
+                  const parsedEn = parseFieldHelper(field.helper_text)
+                  const parsedHi = parseFieldHelper(field.helper_text_hi)
+                  const helperNote =
+                    lang === 'hi' && parsedHi.text ? parsedHi.text : parsedEn.text
+                  const docUrl = parsedEn.docUrl || parsedHi.docUrl
+                  const docLabel =
+                    (lang === 'hi' && parsedHi.docLabel) ||
+                    parsedEn.docLabel ||
+                    (lang === 'hi'
+                      ? 'दस्तावेज़ पढ़ें / डाउनलोड करें'
+                      : 'Download / View Document')
 
                   return (
                     <div key={field.id} className='space-y-1.5'>
@@ -480,6 +495,31 @@ export function PublicFormRunner() {
                         {label}
                         {field.required && <span className='text-red-600 ml-1'>*</span>}
                       </Label>
+
+                      {helperNote && (
+                        <p className='text-xs text-stone-600 leading-relaxed whitespace-pre-wrap'>
+                          {helperNote}
+                        </p>
+                      )}
+
+                      {docUrl && (
+                        <a
+                          href={docUrl}
+                          target='_blank'
+                          rel='noopener noreferrer'
+                          download
+                          className='flex items-center justify-between gap-3 rounded-xl border border-emerald-300 bg-emerald-50/70 px-3.5 py-2.5 text-xs font-medium text-emerald-900 hover:bg-emerald-100/80 transition-colors'
+                        >
+                          <span className='flex items-center gap-2 min-w-0'>
+                            <FileText className='size-4 text-emerald-700 shrink-0' />
+                            <span className='truncate'>{docLabel}</span>
+                          </span>
+                          <span className='inline-flex items-center gap-1 rounded-md bg-white border border-emerald-200 px-2 py-1 text-[11px] font-semibold text-emerald-800 shrink-0'>
+                            <Download className='size-3' />
+                            <ExternalLink className='size-3' />
+                          </span>
+                        </a>
+                      )}
 
                       {field.type === 'short_text' && (
                         <Input
